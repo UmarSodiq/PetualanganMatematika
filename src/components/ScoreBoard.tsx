@@ -27,6 +27,11 @@ interface ScoreBoardProps {
 }
 
 const TOPIC_LABELS: Record<string, string> = {
+  bilangan: 'Bilangan',
+  aljabar: 'Aljabar',
+  pengukuran: 'Pengukuran',
+  geometri: 'Geometri',
+  data_peluang: 'Data & Peluang',
   tambah: 'Penjumlahan (+)',
   kurang: 'Pengurangan (−)',
   kali: 'Perkalian (×)',

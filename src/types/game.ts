@@ -1,7 +1,21 @@
-export type DifficultyLevel = 'kelas1_2' | 'kelas3_4' | 'kelas5_6';
+export type DifficultyLevel =
+  | 'kelas1'
+  | 'kelas2'
+  | 'kelas3'
+  | 'kelas4'
+  | 'kelas5'
+  | 'kelas6'
+  | 'kelas1_2'
+  | 'kelas3_4'
+  | 'kelas5_6';
 
 export type MathOperation =
   | 'campur'
+  | 'bilangan'
+  | 'aljabar'
+  | 'pengukuran'
+  | 'geometri'
+  | 'data_peluang'
   | 'tambah'
   | 'kurang'
   | 'kali'
@@ -20,10 +34,13 @@ export type GeometryShape =
   | 'square'
   | 'rectangle'
   | 'triangle'
+  | 'circle'
   | 'parallelogram'
   | 'trapezoid'
   | 'pentagon'
   | 'hexagon';
+
+export type Solid3DShape = 'cube' | 'cuboid' | 'sphere' | 'cylinder';
 
 export type ContextualVisualData =
   | {
@@ -67,12 +84,58 @@ export type ContextualVisualData =
       mode: 'read' | 'convert' | 'combine';
       objectName: string;
       value: number;
-      unit: 'cm' | 'm' | 'km' | 'g' | 'kg';
+      unit: 'cm' | 'm' | 'km' | 'g' | 'kg' | 'liter' | 'ml' | 'kotak';
       secondaryValue?: number;
-      secondaryUnit?: 'cm' | 'm' | 'g' | 'kg';
+      secondaryUnit?: 'cm' | 'm' | 'g' | 'kg' | 'liter' | 'ml';
       combineOperator?: '+' | '-';
-      targetUnit: 'cm' | 'm' | 'km' | 'g' | 'kg';
+      targetUnit: 'cm' | 'm' | 'km' | 'g' | 'kg' | 'liter' | 'ml' | 'kotak';
       maxScale?: number;
+    }
+  | {
+      kind: 'chart';
+      chartType: 'pictogram' | 'bar' | 'line' | 'data_list' | 'probability';
+      title: string;
+      items: { label: string; value: number; color?: string }[];
+      unit?: string;
+      iconSymbol?: 'star' | 'apple' | 'book' | 'marble';
+      numbers?: number[];
+    }
+  | {
+      kind: 'solid3d';
+      shape: Solid3DShape;
+      mode: 'identify' | 'properties' | 'volume' | 'surface_area';
+      length?: number;
+      width?: number;
+      height?: number;
+      unit?: string;
+      shapeName: string;
+      hideShapeName?: boolean;
+    }
+  | {
+      kind: 'grid_map';
+      title: string;
+      targetName: string;
+      points: { name: string; col: number; row: number; color: string; highlight?: boolean }[];
+    }
+  | {
+      kind: 'angle';
+      degrees: number;
+      showProtractor?: boolean;
+      mode: 'classify' | 'measure';
+    }
+  | {
+      kind: 'pattern';
+      mode: 'shapes' | 'numbers' | 'place_value' | 'compare' | 'ratio';
+      title: string;
+      tokens?: { label: string; color: string }[];
+      tens?: number;
+      ones?: number;
+      leftVal?: number;
+      rightVal?: number;
+      ratioLeft?: number;
+      ratioRight?: number;
+      ratioLeftLabel?: string;
+      ratioRightLabel?: string;
     };
 
 export type QuizMode = 'standard' | 'time_attack';

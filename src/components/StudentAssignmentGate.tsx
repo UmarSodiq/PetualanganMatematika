@@ -4,13 +4,24 @@ import { TeacherAssignment } from '../types/game';
 import { sound } from '../utils/sound';
 
 const GRADE_LABEL: Record<string, string> = {
+  kelas1: 'Kelas 1 SD',
+  kelas2: 'Kelas 2 SD',
+  kelas3: 'Kelas 3 SD',
+  kelas4: 'Kelas 4 SD',
+  kelas5: 'Kelas 5 SD',
+  kelas6: 'Kelas 6 SD',
   kelas1_2: 'Kelas 1 – 2 SD',
   kelas3_4: 'Kelas 3 – 4 SD',
   kelas5_6: 'Kelas 5 – 6 SD',
 };
 
 const TOPIC_LABEL: Record<string, string> = {
-  campur: 'Campur Semua',
+  campur: 'Campur 5 Elemen',
+  bilangan: 'Bilangan',
+  aljabar: 'Aljabar',
+  pengukuran: 'Pengukuran',
+  geometri: 'Geometri',
+  data_peluang: 'Data & Peluang',
   tambah: 'Penjumlahan',
   kurang: 'Pengurangan',
   kali: 'Perkalian',

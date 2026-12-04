@@ -7,9 +7,24 @@ import {
   jsonResponse,
 } from './_lib/db.js';
 
-const VALID_DIFFICULTIES = new Set(['kelas1_2', 'kelas3_4', 'kelas5_6']);
+const VALID_DIFFICULTIES = new Set([
+  'kelas1',
+  'kelas2',
+  'kelas3',
+  'kelas4',
+  'kelas5',
+  'kelas6',
+  'kelas1_2',
+  'kelas3_4',
+  'kelas5_6',
+]);
 const VALID_OPERATIONS = new Set([
   'campur',
+  'bilangan',
+  'aljabar',
+  'pengukuran',
+  'geometri',
+  'data_peluang',
   'tambah',
   'kurang',
   'kali',

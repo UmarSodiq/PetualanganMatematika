@@ -1,4 +1,10 @@
 import type { AdaptiveTier, DifficultyLevel, GeometryShape, MathOperation, Question, RupiahDenom } from '../types/game';
+import {
+  generateKurikulumQuestion,
+  resolvePhase,
+  type KurikulumElement,
+  type KurikulumSubGenerators,
+} from './kurikulumMerdekaGenerator.ts';
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -1620,24 +1626,75 @@ export function generateAdaptiveQuestion(
   adaptiveTier: AdaptiveTier = 2
 ): Question {
   const id = `q_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`;
+  const phase = resolvePhase(difficulty);
+
+  const subGenerators: KurikulumSubGenerators = {
+    rupiah: generateRupiahQuestion,
+    fraction: generateFractionQuestion,
+    clock: generateClockQuestion,
+    geometry: generateGeometryQuestion,
+    measurement: generateMeasurementQuestion,
+    arithmetic: (p, opName, qId, tier) => generateArithmeticQuestion(p, opName, qId, tier),
+  };
+
+  // Handle 5 Elemen Utama Kurikulum Merdeka (Kelas 1 - 6)
+  if (
+    operation === 'bilangan' ||
+    operation === 'aljabar' ||
+    operation === 'pengukuran' ||
+    operation === 'geometri' ||
+    operation === 'data_peluang'
+  ) {
+    return generateKurikulumQuestion(difficulty, operation, id, adaptiveTier, subGenerators);
+  }
+
+  // For specific grades kelas1..kelas6 with 'campur', mix across all 5 Kurikulum Merdeka elements!
+  if (
+    operation === 'campur' &&
+    (difficulty === 'kelas1' ||
+      difficulty === 'kelas2' ||
+      difficulty === 'kelas3' ||
+      difficulty === 'kelas4' ||
+      difficulty === 'kelas5' ||
+      difficulty === 'kelas6')
+  ) {
+    const elements: KurikulumElement[] = [
+      'bilangan',
+      'aljabar',
+      'pengukuran',
+      'geometri',
+      'data_peluang',
+    ];
+    const pickedElement = elements[index % elements.length];
+    return generateKurikulumQuestion(difficulty, pickedElement, id, adaptiveTier, subGenerators);
+  }
 
   // Handle dedicated contextual topics
   if (operation === 'uang') {
-    return generateRupiahQuestion(difficulty, id, adaptiveTier);
+    return generateRupiahQuestion(phase, id, adaptiveTier);
   }
   if (operation === 'pecahan') {
-    return generateFractionQuestion(difficulty, id, adaptiveTier);
+    return generateFractionQuestion(phase, id, adaptiveTier);
   }
   if (operation === 'waktu') {
-    return generateClockQuestion(difficulty, id, adaptiveTier);
+    return generateClockQuestion(phase, id, adaptiveTier);
   }
   if (operation === 'bangun_datar') {
-    return generateGeometryQuestion(difficulty, id, adaptiveTier);
+    return generateGeometryQuestion(phase, id, adaptiveTier);
   }
   if (operation === 'satuan') {
-    return generateMeasurementQuestion(difficulty, id, adaptiveTier);
+    return generateMeasurementQuestion(phase, id, adaptiveTier);
   }
 
+  return generateArithmeticQuestion(phase, operation, id, adaptiveTier);
+}
+
+function generateArithmeticQuestion(
+  difficulty: 'kelas1_2' | 'kelas3_4' | 'kelas5_6',
+  operation: 'campur' | 'tambah' | 'kurang' | 'kali' | 'bagi',
+  id: string,
+  adaptiveTier: AdaptiveTier
+): Question {
   // Determine actual operator to use
   let op: '+' | '-' | '×' | '÷' = '+';
   if (operation === 'campur') {

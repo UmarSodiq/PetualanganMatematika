@@ -220,7 +220,12 @@ export default function App() {
 
       // Calculate score with streak multiplier + Double XP in Time Attack + Adaptive Tier 3 Bonus!
       const multiplier = nextStreak >= 5 ? 3 : nextStreak >= 3 ? 2 : 1;
-      const basePoints = quizDifficulty === 'kelas5_6' ? 20 : quizDifficulty === 'kelas3_4' ? 15 : 10;
+      const basePoints =
+        quizDifficulty === 'kelas5' || quizDifficulty === 'kelas6' || quizDifficulty === 'kelas5_6'
+          ? 20
+          : quizDifficulty === 'kelas3' || quizDifficulty === 'kelas4' || quizDifficulty === 'kelas3_4'
+          ? 15
+          : 10;
       const adaptiveBonus = isAdaptiveMode && adaptiveTier === 3 ? 5 : 0;
       const xpMultiplier = isTimeAttack ? 2 : 1; // 2x XP in Time Attack
       setScore((prev) => prev + (basePoints + adaptiveBonus) * multiplier * xpMultiplier);
@@ -442,8 +447,9 @@ export default function App() {
     setActiveAssignmentSession(null);
     setActiveAdventureStageId(null);
     const diff: DifficultyLevel =
-      (operation === 'kali' || operation === 'bagi') && quizDifficulty === 'kelas1_2'
-        ? 'kelas3_4'
+      (operation === 'kali' || operation === 'bagi') &&
+      (quizDifficulty === 'kelas1' || quizDifficulty === 'kelas2' || quizDifficulty === 'kelas1_2')
+        ? 'kelas3'
         : quizDifficulty;
     handleStartQuiz(diff, operation, 10, false, true);
   };

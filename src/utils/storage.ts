@@ -679,10 +679,22 @@ export function recordQuizCompletion(
   // 4. Score
   checkBadge('skor_200', result.score >= 200 || updatedHighestScore >= 200);
 
-  // 5. Levels
-  checkBadge('kelas1_selesai', result.difficulty === 'kelas1_2' && result.correctCount >= 5);
-  checkBadge('kelas3_selesai', result.difficulty === 'kelas3_4' && result.correctCount >= 5);
-  checkBadge('kelas5_selesai', result.difficulty === 'kelas5_6' && result.correctCount >= 5);
+  // 5. Levels (supports both Kurikulum Merdeka Kelas 1-6 and phase IDs)
+  checkBadge(
+    'kelas1_selesai',
+    (result.difficulty === 'kelas1' || result.difficulty === 'kelas2' || result.difficulty === 'kelas1_2') &&
+      result.correctCount >= 5
+  );
+  checkBadge(
+    'kelas3_selesai',
+    (result.difficulty === 'kelas3' || result.difficulty === 'kelas4' || result.difficulty === 'kelas3_4') &&
+      result.correctCount >= 5
+  );
+  checkBadge(
+    'kelas5_selesai',
+    (result.difficulty === 'kelas5' || result.difficulty === 'kelas6' || result.difficulty === 'kelas5_6') &&
+      result.correctCount >= 5
+  );
 
   // 6. Grit: Finished the quiz
   checkBadge('pantang_menyerah', result.totalQuestions >= 5);

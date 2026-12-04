@@ -30,22 +30,27 @@ const PIN_SESSION_KEY = 'math_kids_teacher_pin_v1';
 const TEACHER_NAME_KEY = 'math_kids_teacher_name_v1';
 
 const GRADE_OPTIONS: { id: DifficultyLevel; label: string }[] = [
-  { id: 'kelas1_2', label: 'Kelas 1 – 2 SD' },
-  { id: 'kelas3_4', label: 'Kelas 3 – 4 SD' },
-  { id: 'kelas5_6', label: 'Kelas 5 – 6 SD' },
+  { id: 'kelas1', label: 'Kelas 1 SD (Fase A)' },
+  { id: 'kelas2', label: 'Kelas 2 SD (Fase A)' },
+  { id: 'kelas3', label: 'Kelas 3 SD (Fase B)' },
+  { id: 'kelas4', label: 'Kelas 4 SD (Fase B)' },
+  { id: 'kelas5', label: 'Kelas 5 SD (Fase C)' },
+  { id: 'kelas6', label: 'Kelas 6 SD (Fase C)' },
+  { id: 'kelas1_2', label: 'Fase A (Kelas 1 – 2)' },
+  { id: 'kelas3_4', label: 'Fase B (Kelas 3 – 4)' },
+  { id: 'kelas5_6', label: 'Fase C (Kelas 5 – 6)' },
 ];
 
 const TOPIC_OPTIONS: { id: MathOperation; label: string }[] = [
-  { id: 'campur', label: 'Campur Semua' },
-  { id: 'tambah', label: 'Penjumlahan (+)' },
-  { id: 'kurang', label: 'Pengurangan (−)' },
-  { id: 'kali', label: 'Perkalian (×)' },
-  { id: 'bagi', label: 'Pembagian (÷)' },
-  { id: 'uang', label: 'Uang Rupiah (BI)' },
-  { id: 'pecahan', label: 'Pecahan Visual' },
-  { id: 'waktu', label: 'Jam & Waktu' },
-  { id: 'bangun_datar', label: 'Bangun Datar' },
-  { id: 'satuan', label: 'Pengukuran Satuan' },
+  { id: 'campur', label: 'Campur (Semua 5 Elemen)' },
+  { id: 'bilangan', label: 'Bilangan (Hitung, Pecahan, BI)' },
+  { id: 'aljabar', label: 'Aljabar (Pola, □ / x, Rasio)' },
+  { id: 'pengukuran', label: 'Pengukuran (Satuan, Jam, Volume)' },
+  { id: 'geometri', label: 'Geometri (Bangun Datar & Ruang)' },
+  { id: 'data_peluang', label: 'Analisis Data & Peluang' },
+  { id: 'uang', label: 'Khusus: Uang Rupiah (BI)' },
+  { id: 'bangun_datar', label: 'Khusus: Bangun Datar' },
+  { id: 'satuan', label: 'Khusus: Pengukuran Satuan' },
 ];
 
 const TOPIC_LABEL_MAP: Record<string, string> = Object.fromEntries(
@@ -76,8 +81,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     if (typeof window === 'undefined') return '';
     return localStorage.getItem(TEACHER_NAME_KEY) || '';
   });
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>('kelas3_4');
-  const [operation, setOperation] = useState<MathOperation>('bangun_datar');
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('kelas4');
+  const [operation, setOperation] = useState<MathOperation>('geometri');
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [isTimeAttack, setIsTimeAttack] = useState<boolean>(false);
   const [creating, setCreating] = useState<boolean>(false);
@@ -550,13 +555,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   </label>
                   <select
                     value={difficulty}
-                    onChange={(e) => {
-                      const next = e.target.value as DifficultyLevel;
-                      setDifficulty(next);
-                      if (next === 'kelas1_2' && (operation === 'kali' || operation === 'bagi')) {
-                        setOperation('campur');
-                      }
-                    }}
+                    onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
                     className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 font-bold text-sm text-slate-800"
                   >
                     {GRADE_OPTIONS.map((g) => (
@@ -569,16 +568,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
                 <div>
                   <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
-                    Topik Materi
+                    Elemen Kurikulum Merdeka
                   </label>
                   <select
                     value={operation}
                     onChange={(e) => setOperation(e.target.value as MathOperation)}
                     className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 font-bold text-sm text-slate-800"
                   >
-                    {TOPIC_OPTIONS.filter(
-                      (t) => !(difficulty === 'kelas1_2' && (t.id === 'kali' || t.id === 'bagi'))
-                    ).map((t) => (
+                    {TOPIC_OPTIONS.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.label}
                       </option>

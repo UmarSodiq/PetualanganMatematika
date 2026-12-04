@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Banknote, Tag, ZoomIn, X, Clock, PieChart, ExternalLink, Shapes, Ruler, Scale } from 'lucide-react';
 import { ContextualVisualData, RupiahDenom } from '../types/game';
+import { KurikulumVisuals } from './KurikulumVisuals';
 
 interface ContextualMathVisualProps {
   visual: ContextualVisualData;
@@ -902,6 +903,19 @@ export const ContextualMathVisual: React.FC<ContextualMathVisualProps> = ({ visu
             {isCorners && renderCornerPins(pts)}
           </>
         );
+      } else if (visual.shape === 'circle') {
+        content = (
+          <g filter="url(#geoDropShadow)">
+            <circle
+              cx="180"
+              cy="108"
+              r="66"
+              fill="url(#geoFillGrad)"
+              stroke={theme.stroke}
+              strokeWidth={theme.strokeWidth}
+            />
+          </g>
+        );
       } else {
         // Pentagon / Hexagon
         const count = visual.shape === 'pentagon' ? 5 : 6;
@@ -1143,5 +1157,6 @@ export const ContextualMathVisual: React.FC<ContextualMathVisualProps> = ({ visu
     );
   }
 
-  return null;
+  // Kurikulum Merdeka Visuals (Chart, Solid 3D, Grid Map, Angle/Protractor, Pattern)
+  return <KurikulumVisuals visual={visual} />;
 };

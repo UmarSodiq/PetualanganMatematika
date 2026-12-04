@@ -3,14 +3,11 @@ import {
   Play,
   BookOpen,
   Zap,
-  Sprout,
-  Compass,
-  Trophy,
-  Banknote,
-  PieChart,
-  Clock,
-  Shapes,
+  Hash,
+  GitBranch,
   Ruler,
+  Shapes,
+  BarChart3,
   Check,
   Sparkles,
 } from 'lucide-react';
@@ -38,6 +35,53 @@ interface QuizSetupProps {
   };
 }
 
+type GradeChoice = 'kelas1' | 'kelas2' | 'kelas3' | 'kelas4' | 'kelas5' | 'kelas6';
+
+const ELEMENT_SUBTITLES: Record<GradeChoice, Record<'bilangan' | 'aljabar' | 'pengukuran' | 'geometri' | 'data_peluang', string>> = {
+  kelas1: {
+    bilangan: 'Membilang, Puluhan & < > =',
+    aljabar: 'Pola Warna & Angka',
+    pengukuran: 'Satuan Kotak & Hari',
+    geometri: 'Bangun Datar & Ruang',
+    data_peluang: 'Piktogram Buah',
+  },
+  kelas2: {
+    bilangan: 'Hitung 100, Pecahan & BI',
+    aljabar: 'Kotak Kosong (□)',
+    pengukuran: 'Penggaris, Berat & Jam',
+    geometri: 'Ciri Bangun Datar & Ruang',
+    data_peluang: 'Piktogram & Total',
+  },
+  kelas3: {
+    bilangan: 'Ratusan, × ÷ & Uang BI',
+    aljabar: 'Kalimat Matematika (□)',
+    pengukuran: 'Satuan, Jam & Sudut',
+    geometri: 'Unsur Bangun & Keliling',
+    data_peluang: 'Diagram Batang',
+  },
+  kelas4: {
+    bilangan: 'Kelipatan, Persen & BI',
+    aljabar: 'Pola Membesar/Mengecil',
+    pengukuran: 'Luas, Keliling & Liter',
+    geometri: 'Klasifikasi & Sudut',
+    data_peluang: 'Analisis Diagram Batang',
+  },
+  kelas5: {
+    bilangan: 'KPK, FPB, Pecahan & BI',
+    aljabar: 'Nilai Huruf (x)',
+    pengukuran: 'Luas & Busur Derajat',
+    geometri: 'Kubus/Balok & Peta',
+    data_peluang: 'Diagram Garis',
+  },
+  kelas6: {
+    bilangan: 'KABATAKU & Pecahan',
+    aljabar: 'Rasio & Perbandingan',
+    pengukuran: 'Volume & Kecepatan',
+    geometri: 'Kubus, Balok & Luas',
+    data_peluang: 'Mean, Median & Peluang',
+  },
+};
+
 export const QuizSetup: React.FC<QuizSetupProps> = ({
   mascotId,
   onStartQuiz,
@@ -47,84 +91,110 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
   equippedAccessories,
 }) => {
   const [quizMode, setQuizMode] = useState<QuizMode>('standard');
-  const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel>('kelas1_2');
+  const [selectedGrade, setSelectedGrade] = useState<GradeChoice>('kelas1');
   const [selectedOperation, setSelectedOperation] = useState<MathOperation>('campur');
 
-  const difficulties: {
-    id: DifficultyLevel;
-    gradeLabel: string;
-    shortTag: string;
-    activeCard: string;
-    iconBg: string;
-    icon: React.ReactNode;
+  const grades: {
+    id: GradeChoice;
+    label: string;
+    phase: string;
+    activeStyle: string;
+    phaseTint: string;
   }[] = [
     {
-      id: 'kelas1_2',
-      gradeLabel: 'Kelas 1 – 2',
-      shortTag: 'Tambah & Kurang',
-      activeCard: 'bg-emerald-50 border-[#58CC02] border-b-[#46A302] text-emerald-950',
-      iconBg: 'bg-emerald-100 text-emerald-600',
-      icon: <Sprout className="w-6 h-6" strokeWidth={2.5} />,
+      id: 'kelas1',
+      label: 'Kelas 1',
+      phase: 'Fase A',
+      activeStyle: 'bg-emerald-50 border-[#58CC02] border-b-[#46A302] text-emerald-950',
+      phaseTint: 'text-emerald-600',
     },
     {
-      id: 'kelas3_4',
-      gradeLabel: 'Kelas 3 – 4',
-      shortTag: 'Kali, Bagi & Luas',
-      activeCard: 'bg-sky-50 border-[#1CB0F6] border-b-[#0284C7] text-sky-950',
-      iconBg: 'bg-sky-100 text-sky-600',
-      icon: <Compass className="w-6 h-6" strokeWidth={2.5} />,
+      id: 'kelas2',
+      label: 'Kelas 2',
+      phase: 'Fase A',
+      activeStyle: 'bg-emerald-50 border-[#58CC02] border-b-[#46A302] text-emerald-950',
+      phaseTint: 'text-emerald-600',
     },
     {
-      id: 'kelas5_6',
-      gradeLabel: 'Kelas 5 – 6',
-      shortTag: 'Campur & Geometri',
-      activeCard: 'bg-violet-50 border-violet-500 border-b-violet-700 text-violet-950',
-      iconBg: 'bg-violet-100 text-violet-600',
-      icon: <Trophy className="w-6 h-6" strokeWidth={2.5} />,
+      id: 'kelas3',
+      label: 'Kelas 3',
+      phase: 'Fase B',
+      activeStyle: 'bg-sky-50 border-[#1CB0F6] border-b-[#0284C7] text-sky-950',
+      phaseTint: 'text-sky-600',
+    },
+    {
+      id: 'kelas4',
+      label: 'Kelas 4',
+      phase: 'Fase B',
+      activeStyle: 'bg-sky-50 border-[#1CB0F6] border-b-[#0284C7] text-sky-950',
+      phaseTint: 'text-sky-600',
+    },
+    {
+      id: 'kelas5',
+      label: 'Kelas 5',
+      phase: 'Fase C',
+      activeStyle: 'bg-violet-50 border-violet-500 border-b-violet-700 text-violet-950',
+      phaseTint: 'text-violet-600',
+    },
+    {
+      id: 'kelas6',
+      label: 'Kelas 6',
+      phase: 'Fase C',
+      activeStyle: 'bg-violet-50 border-violet-500 border-b-violet-700 text-violet-950',
+      phaseTint: 'text-violet-600',
     },
   ];
+
+  const sub = ELEMENT_SUBTITLES[selectedGrade];
 
   const topicOptions: {
     id: MathOperation;
     label: string;
-    symbol?: string;
-    icon?: React.ReactNode;
+    hint: string;
+    icon: React.ReactNode;
     iconTint: string;
   }[] = [
-    { id: 'campur', label: 'Campur', symbol: '✦', iconTint: 'bg-indigo-100 text-indigo-600' },
-    { id: 'tambah', label: 'Tambah', symbol: '+', iconTint: 'bg-emerald-100 text-emerald-600' },
-    { id: 'kurang', label: 'Kurang', symbol: '−', iconTint: 'bg-amber-100 text-amber-600' },
-    { id: 'kali', label: 'Kali', symbol: '×', iconTint: 'bg-sky-100 text-sky-600' },
-    { id: 'bagi', label: 'Bagi', symbol: '÷', iconTint: 'bg-rose-100 text-rose-600' },
     {
-      id: 'uang',
-      label: 'Uang BI',
-      icon: <Banknote className="w-5 h-5" strokeWidth={2.4} />,
-      iconTint: 'bg-emerald-100 text-emerald-700',
+      id: 'campur',
+      label: 'Campur',
+      hint: 'Semua 5 Elemen',
+      icon: <Sparkles className="w-5 h-5" strokeWidth={2.4} />,
+      iconTint: 'bg-amber-100 text-amber-600',
     },
     {
-      id: 'pecahan',
-      label: 'Pecahan',
-      icon: <PieChart className="w-5 h-5" strokeWidth={2.4} />,
-      iconTint: 'bg-orange-100 text-orange-600',
+      id: 'bilangan',
+      label: 'Bilangan',
+      hint: sub.bilangan,
+      icon: <Hash className="w-5 h-5" strokeWidth={2.5} />,
+      iconTint: 'bg-emerald-100 text-emerald-600',
     },
     {
-      id: 'waktu',
-      label: 'Jam',
-      icon: <Clock className="w-5 h-5" strokeWidth={2.4} />,
+      id: 'aljabar',
+      label: 'Aljabar',
+      hint: sub.aljabar,
+      icon: <GitBranch className="w-5 h-5" strokeWidth={2.4} />,
+      iconTint: 'bg-indigo-100 text-indigo-600',
+    },
+    {
+      id: 'pengukuran',
+      label: 'Pengukuran',
+      hint: sub.pengukuran,
+      icon: <Ruler className="w-5 h-5" strokeWidth={2.4} />,
       iconTint: 'bg-sky-100 text-sky-600',
     },
     {
-      id: 'bangun_datar',
-      label: 'Bangun Datar',
+      id: 'geometri',
+      label: 'Geometri',
+      hint: sub.geometri,
       icon: <Shapes className="w-5 h-5" strokeWidth={2.4} />,
       iconTint: 'bg-violet-100 text-violet-600',
     },
     {
-      id: 'satuan',
-      label: 'Satuan',
-      icon: <Ruler className="w-5 h-5" strokeWidth={2.4} />,
-      iconTint: 'bg-teal-100 text-teal-600',
+      id: 'data_peluang',
+      label: 'Data & Peluang',
+      hint: sub.data_peluang,
+      icon: <BarChart3 className="w-5 h-5" strokeWidth={2.4} />,
+      iconTint: 'bg-rose-100 text-rose-600',
     },
   ];
 
@@ -132,7 +202,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
     sound.playPop();
     const isTimeAttack = quizMode === 'time_attack';
     onStartQuiz(
-      selectedDifficulty,
+      selectedGrade,
       selectedOperation,
       isTimeAttack ? 50 : 10,
       isTimeAttack,
@@ -142,7 +212,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
 
   return (
     <div className="w-full max-w-3xl mx-auto my-2 sm:my-3 space-y-4">
-      {/* Bright Cheerful Duolingo-Style Greeting Row */}
+      {/* Bright Cheerful Greeting Row */}
       <div className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 border-b-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <button
@@ -151,7 +221,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
               sound.playPop();
               onOpenCharacterSelect();
             }}
-            className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-sky-50 border-2 border-sky-200 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 active:scale-95 transition-transform"
+            className="relative w-16 h-16 rounded-2xl bg-sky-50 border-2 border-sky-200 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 active:scale-95 transition-transform"
             title="Ganti Maskot"
             aria-label="Ganti Maskot"
           >
@@ -171,7 +241,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
               Ayo Main Hitung!
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-0.5">
-              Pilih kelas dan topik, lalu mulai bermain.
+              Materi Kurikulum Merdeka SD · Kelas 1 sampai 6
             </p>
           </div>
         </div>
@@ -189,53 +259,44 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
         </button>
       </div>
 
-      {/* Main Play Setup Card — Airy, Chunky, Minimal Text */}
+      {/* Main Play Setup Card */}
       <div className="bg-white rounded-3xl p-4 sm:p-6 border-2 border-slate-200 border-b-4 space-y-5">
-        {/* Step 1: Pilih Kelas */}
+        {/* Step 1: Pilih Kelas 1 - 6 */}
         <div>
           <p className="font-fun text-sm sm:text-base font-black text-slate-700 mb-2.5 flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#1CB0F6] text-white text-xs flex items-center justify-center">
               1
             </span>
-            <span>Pilih Kelasmu</span>
+            <span>Pilih Kelasmu (1 – 6 SD)</span>
           </p>
 
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-            {difficulties.map((diff) => {
-              const isSelected = selectedDifficulty === diff.id;
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {grades.map((g) => {
+              const isSelected = selectedGrade === g.id;
               return (
                 <button
-                  key={diff.id}
+                  key={g.id}
                   type="button"
                   onClick={() => {
                     sound.playPop();
-                    setSelectedDifficulty(diff.id);
-                    if (
-                      diff.id === 'kelas1_2' &&
-                      (selectedOperation === 'kali' || selectedOperation === 'bagi')
-                    ) {
-                      setSelectedOperation('campur');
-                    }
+                    setSelectedGrade(g.id);
                   }}
-                  className={`relative rounded-2xl p-3 sm:p-4 border-2 border-b-4 transition-all active:translate-y-0.5 active:border-b-2 flex flex-col items-center text-center gap-1.5 cursor-pointer touch-manipulation ${
+                  className={`relative rounded-2xl py-2.5 px-2 border-2 border-b-4 transition-all active:translate-y-0.5 active:border-b-2 flex flex-col items-center text-center cursor-pointer touch-manipulation ${
                     isSelected
-                      ? diff.activeCard
+                      ? g.activeStyle
                       : 'bg-white hover:bg-slate-50 border-slate-200 border-b-slate-300 text-slate-700'
                   }`}
                 >
                   {isSelected && (
-                    <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#58CC02] text-white flex items-center justify-center">
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#58CC02] text-white flex items-center justify-center shadow-xs">
                       <Check className="w-3 h-3" strokeWidth={3.5} />
                     </span>
                   )}
-                  <span className={`w-11 h-11 rounded-2xl flex items-center justify-center ${diff.iconBg}`}>
-                    {diff.icon}
+                  <span className={`text-[10px] font-extrabold uppercase tracking-wide ${g.phaseTint}`}>
+                    {g.phase}
                   </span>
                   <span className="font-fun text-sm sm:text-base font-black leading-tight mt-0.5">
-                    {diff.gradeLabel}
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-500 hidden sm:block">
-                    {diff.shortTag}
+                    {g.label}
                   </span>
                 </button>
               );
@@ -243,48 +304,47 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
           </div>
         </div>
 
-        {/* Step 2: Pilih Topik */}
+        {/* Step 2: 5 Elemen Kurikulum Merdeka + Campur */}
         <div>
           <p className="font-fun text-sm sm:text-base font-black text-slate-700 mb-2.5 flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#58CC02] text-white text-xs flex items-center justify-center">
               2
             </span>
-            <span>Pilih Topik</span>
+            <span>Pilih Elemen Materi</span>
           </p>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {topicOptions.map((op) => {
               const isSelected = selectedOperation === op.id;
-              const isLockedForGrade1 =
-                selectedDifficulty === 'kelas1_2' && (op.id === 'kali' || op.id === 'bagi');
-
               return (
                 <button
                   key={op.id}
                   type="button"
-                  disabled={isLockedForGrade1}
                   onClick={() => {
                     sound.playPop();
                     setSelectedOperation(op.id);
                   }}
-                  className={`min-h-[60px] sm:min-h-[64px] px-2.5 py-2.5 rounded-2xl border-2 border-b-4 transition-all active:translate-y-0.5 active:border-b-2 flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2.5 cursor-pointer touch-manipulation ${
+                  className={`min-h-[72px] p-3 rounded-2xl border-2 border-b-4 transition-all active:translate-y-0.5 active:border-b-2 flex items-center gap-3 text-left cursor-pointer touch-manipulation ${
                     isSelected
-                      ? 'bg-sky-50 border-[#1CB0F6] border-b-[#0284C7] text-sky-950 font-black'
-                      : isLockedForGrade1
-                      ? 'bg-slate-50 border-slate-200 border-b-slate-200 text-slate-400 opacity-45 cursor-not-allowed'
-                      : 'bg-white hover:bg-slate-50 border-slate-200 border-b-slate-300 text-slate-700 font-bold'
+                      ? 'bg-sky-50 border-[#1CB0F6] border-b-[#0284C7] text-sky-950'
+                      : 'bg-white hover:bg-slate-50 border-slate-200 border-b-slate-300 text-slate-700'
                   }`}
                 >
                   <span
-                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 font-fun text-lg font-black ${
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                       isSelected ? 'bg-[#1CB0F6] text-white' : op.iconTint
                     }`}
                   >
-                    {op.symbol ? op.symbol : op.icon}
+                    {op.icon}
                   </span>
-                  <span className="font-fun text-xs sm:text-sm leading-tight text-center sm:text-left">
-                    {op.label}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="font-fun text-sm font-black block leading-tight truncate">
+                      {op.label}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500 block leading-tight mt-0.5 line-clamp-1">
+                      {op.hint}
+                    </span>
+                  </div>
                 </button>
               );
             })}
@@ -350,7 +410,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
         </div>
       </div>
 
-      {/* Daily Quest tucked neatly below the main Play Card */}
+      {/* Daily Quest */}
       <DailyQuestCard
         quest={dailyQuest}
         onClaim={onClaimDailyQuest || (() => {})}

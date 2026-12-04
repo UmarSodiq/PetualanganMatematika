@@ -231,7 +231,12 @@ export const QuizCard: React.FC<QuizCardProps> = ({
 
   const isVisualFirst =
     question.contextualVisual?.kind === 'geometry' ||
-    question.contextualVisual?.kind === 'measurement';
+    question.contextualVisual?.kind === 'measurement' ||
+    question.contextualVisual?.kind === 'chart' ||
+    question.contextualVisual?.kind === 'solid3d' ||
+    question.contextualVisual?.kind === 'grid_map' ||
+    question.contextualVisual?.kind === 'angle' ||
+    question.contextualVisual?.kind === 'pattern';
   const hasContextualVisual = Boolean(question.contextualVisual);
 
   return (
