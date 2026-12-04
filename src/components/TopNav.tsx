@@ -4,6 +4,7 @@ import {
   Volume2,
   VolumeX,
   Star,
+  BookOpen,
   Play,
   Compass,
   Puzzle,
@@ -15,7 +16,7 @@ import {
 import { sound } from '../utils/sound';
 import { DailyQuestProgress } from '../types/game';
 
-export type AppNavTab = 'kuis' | 'peta' | 'tabel' | 'teka_teki' | 'toko' | 'lencana' | 'skor' | 'karakter' | 'guru';
+export type AppNavTab = 'belajar' | 'kuis' | 'peta' | 'tabel' | 'teka_teki' | 'toko' | 'lencana' | 'skor' | 'karakter' | 'guru';
 
 interface TopNavProps {
   currentTab: AppNavTab;
@@ -44,6 +45,15 @@ export const TopNav: React.FC<TopNavProps> = ({
     currentTab === 'skor';
 
   const navItems = [
+    {
+      id: 'belajar' as const,
+      label: 'Belajar',
+      Icon: BookOpen,
+      activeColor: 'text-teal-600',
+      activeBg: 'bg-teal-50 border-teal-200',
+      isActive: currentTab === 'belajar',
+      onClick: () => onSelectTab('belajar'),
+    },
     {
       id: 'kuis' as const,
       label: 'Main',
@@ -99,7 +109,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           type="button"
           onClick={() => {
             sound.playPop();
-            onSelectTab('kuis');
+            onSelectTab('belajar');
           }}
           className="group flex items-center gap-2.5 text-left rounded-2xl cursor-pointer shrink-0 transition-transform active:scale-95"
         >

@@ -11,7 +11,7 @@ import {
   Check,
   Sparkles,
 } from 'lucide-react';
-import { DailyQuestProgress, DifficultyLevel, MathOperation, MascotId, QuizMode } from '../types/game';
+import { DailyQuestProgress, DifficultyLevel, GradeChoice, MathOperation, MascotId, QuizMode } from '../types/game';
 import { sound } from '../utils/sound';
 import { MascotCharacter } from './MascotCharacter';
 import { DailyQuestCard } from './DailyQuestCard';
@@ -25,6 +25,7 @@ interface QuizSetupProps {
     isTimeAttack: boolean,
     isAdaptive: boolean
   ) => void;
+  onOpenLesson?: (grade: GradeChoice, operation: MathOperation) => void;
   onOpenCharacterSelect: () => void;
   dailyQuest?: DailyQuestProgress;
   onClaimDailyQuest?: () => void;
@@ -34,8 +35,6 @@ interface QuizSetupProps {
     necklace?: string;
   };
 }
-
-type GradeChoice = 'kelas1' | 'kelas2' | 'kelas3' | 'kelas4' | 'kelas5' | 'kelas6';
 
 const ELEMENT_SUBTITLES: Record<GradeChoice, Record<'bilangan' | 'aljabar' | 'pengukuran' | 'geometri' | 'data_peluang', string>> = {
   kelas1: {
@@ -85,6 +84,7 @@ const ELEMENT_SUBTITLES: Record<GradeChoice, Record<'bilangan' | 'aljabar' | 'pe
 export const QuizSetup: React.FC<QuizSetupProps> = ({
   mascotId,
   onStartQuiz,
+  onOpenLesson,
   onOpenCharacterSelect,
   dailyQuest,
   onClaimDailyQuest,
@@ -351,62 +351,78 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
           </div>
         </div>
 
-        {/* Mode Switcher + Giant Duolingo Play Button */}
-        <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="inline-flex p-1 bg-slate-100 rounded-2xl border-2 border-slate-200 shrink-0">
+        {/* Mode Switcher + Pelajari Materi Dulu + Giant Duolingo Play Button */}
+        <div className="pt-2 space-y-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="inline-flex p-1 bg-slate-100 rounded-2xl border-2 border-slate-200 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setQuizMode('standard');
+                }}
+                className={`flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-fun font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  quizMode === 'standard'
+                    ? 'bg-white text-slate-800 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <BookOpen className="w-4 h-4 text-[#1CB0F6]" />
+                <span>Santai</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setQuizMode('time_attack');
+                }}
+                className={`flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-fun font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  quizMode === 'time_attack'
+                    ? 'bg-orange-500 text-white shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Zap className="w-4 h-4" />
+                <span>Kilat 60d</span>
+              </button>
+            </div>
+
+            {onOpenLesson && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  onOpenLesson(selectedGrade, selectedOperation);
+                }}
+                className="min-h-[56px] px-4 py-3 rounded-2xl bg-teal-50 hover:bg-teal-100 border-2 border-teal-300 border-b-4 text-teal-800 font-fun font-black text-sm flex items-center justify-center gap-2 transition-all active:translate-y-0.5 cursor-pointer shrink-0 touch-manipulation"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Pelajari Materi Dulu</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => {
-                sound.playPop();
-                setQuizMode('standard');
-              }}
-              className={`flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-fun font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                quizMode === 'standard'
-                  ? 'bg-white text-slate-800 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <BookOpen className="w-4 h-4 text-[#1CB0F6]" />
-              <span>Santai</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                sound.playPop();
-                setQuizMode('time_attack');
-              }}
-              className={`flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-fun font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              onClick={handleStart}
+              className={`flex-1 min-h-[56px] flex items-center justify-center gap-2.5 py-3.5 px-6 text-white font-fun font-black text-base sm:text-lg tracking-wide rounded-2xl border-b-4 active:border-b-0 active:translate-y-1 transition-all cursor-pointer touch-manipulation ${
                 quizMode === 'time_attack'
-                  ? 'bg-orange-500 text-white shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-[#FF9600] hover:bg-[#EB8A00] border-[#CC7700]'
+                  : 'bg-[#58CC02] hover:bg-[#4FB802] border-[#46A302]'
               }`}
             >
-              <Zap className="w-4 h-4" />
-              <span>Kilat 60d</span>
+              {quizMode === 'time_attack' ? (
+                <>
+                  <Zap className="w-5 h-5 fill-white" />
+                  <span>MULAI KILAT 60 DETIK!</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-5 h-5 fill-white" />
+                  <span>MULAI MAIN!</span>
+                </>
+              )}
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleStart}
-            className={`flex-1 min-h-[56px] flex items-center justify-center gap-2.5 py-3.5 px-6 text-white font-fun font-black text-base sm:text-lg tracking-wide rounded-2xl border-b-4 active:border-b-0 active:translate-y-1 transition-all cursor-pointer touch-manipulation ${
-              quizMode === 'time_attack'
-                ? 'bg-[#FF9600] hover:bg-[#EB8A00] border-[#CC7700]'
-                : 'bg-[#58CC02] hover:bg-[#4FB802] border-[#46A302]'
-            }`}
-          >
-            {quizMode === 'time_attack' ? (
-              <>
-                <Zap className="w-5 h-5 fill-white" />
-                <span>MULAI KILAT 60 DETIK!</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-5 h-5 fill-white" />
-                <span>MULAI MAIN!</span>
-              </>
-            )}
-          </button>
         </div>
       </div>
 

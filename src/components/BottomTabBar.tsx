@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Play, Compass, Puzzle, Smile } from 'lucide-react';
+import { BookOpen, Play, Compass, Puzzle, Smile } from 'lucide-react';
 import { sound } from '../utils/sound';
 import { AppNavTab } from './TopNav';
 
@@ -21,6 +21,15 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
     currentTab === 'skor';
 
   const tabs = [
+    {
+      id: 'belajar' as const,
+      label: 'Belajar',
+      icon: BookOpen,
+      activeText: 'text-teal-600',
+      activeBg: 'bg-teal-50 border-teal-200',
+      isActive: currentTab === 'belajar',
+      onClick: () => onSelectTab('belajar'),
+    },
     {
       id: 'kuis' as const,
       label: 'Main',
@@ -64,7 +73,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t-2 border-slate-200 pb-[env(safe-area-inset-bottom)] print:hidden"
       aria-label="Navigasi Bawah Mobile"
     >
-      <div className="grid grid-cols-4 items-center h-16 px-2 max-w-md mx-auto relative gap-1">
+      <div className="grid grid-cols-5 items-center h-16 px-1.5 max-w-md mx-auto relative gap-0.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
@@ -82,12 +91,12 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
               {tab.isActive && (
                 <motion.div
                   layoutId="bottomNavGlider"
-                  className={`absolute inset-x-1 inset-y-1 border-2 rounded-2xl -z-10 ${tab.activeBg}`}
+                  className={`absolute inset-x-0.5 inset-y-1 border-2 rounded-2xl -z-10 ${tab.activeBg}`}
                   transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                 />
               )}
               <Icon className="w-5 h-5" strokeWidth={tab.isActive ? 2.6 : 2} />
-              <span className="text-[11px] tracking-tight mt-0.5 whitespace-nowrap font-fun font-bold">
+              <span className="text-[10px] tracking-tight mt-0.5 whitespace-nowrap font-fun font-bold">
                 {tab.label}
               </span>
             </button>

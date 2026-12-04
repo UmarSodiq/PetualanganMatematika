@@ -10,6 +10,8 @@ import {
   ActiveAssignmentSession,
   AdaptiveTier,
   DifficultyLevel,
+  GradeChoice,
+  KurikulumElement,
   MathOperation,
   MascotId,
   PlayerStats,
@@ -19,12 +21,14 @@ import {
   TeacherAssignment,
 } from './types/game';
 import { generateAdaptiveQuestion, generateQuizSet } from './utils/mathGenerator';
-import { getInitialStats, recordQuizCompletion, savePlayerStats, claimDailyQuestReward } from './utils/storage';
+import { getInitialStats, recordQuizCompletion, savePlayerStats, claimDailyQuestReward, recordLessonCompletion } from './utils/storage';
 import { sound } from './utils/sound';
 import { TopNav, AppNavTab } from './components/TopNav';
 import { BottomTabBar } from './components/BottomTabBar';
 import { QuizSetup } from './components/QuizSetup';
 import { isBossStage } from './utils/bossBattleData';
+
+const LearningCenter = lazy(() => import('./components/LearningCenter').then((m) => ({ default: m.LearningCenter })));
 
 const QuizCard = lazy(() => import('./components/QuizCard').then((m) => ({ default: m.QuizCard })));
 const ResultModal = lazy(() => import('./components/ResultModal').then((m) => ({ default: m.ResultModal })));
@@ -52,8 +56,12 @@ export default function App() {
   const [stats, setStats] = useState<PlayerStats>(getInitialStats());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(sound.isEnabled());
 
-  // Navigation tab
-  const [activeTab, setActiveTab] = useState<AppNavTab>('kuis');
+  // Navigation tab (default to Ruang Belajar)
+  const [activeTab, setActiveTab] = useState<AppNavTab>('belajar');
+  const [pendingLessonTarget, setPendingLessonTarget] = useState<{
+    grade: GradeChoice;
+    element?: KurikulumElement;
+  } | null>(null);
 
   // Game state
   const [gameState, setGameState] = useState<'SETUP' | 'PLAYING' | 'RESULT'>('SETUP');
@@ -454,6 +462,22 @@ export default function App() {
     handleStartQuiz(diff, operation, 10, false, true);
   };
 
+  const handleOpenLessonFromQuizSetup = (grade: GradeChoice, op: MathOperation) => {
+    const validElements: KurikulumElement[] = ['bilangan', 'aljabar', 'pengukuran', 'geometri', 'data_peluang'];
+    const matchedElem = validElements.find((e) => e === op);
+    setPendingLessonTarget({ grade, element: matchedElem });
+    setActiveTab('belajar');
+  };
+
+  const handleCompleteLesson = (lessonId: string) => {
+    const { updatedStats, isFirstCompletion, rewardStars } = recordLessonCompletion(stats, lessonId);
+    if (isFirstCompletion) {
+      sound.playTriumph();
+      setStats(updatedStats);
+    }
+    return { isFirstCompletion, rewardStars };
+  };
+
   const handleTimeUp = () => {
     finishQuiz(quizHistory);
   };
@@ -662,6 +686,21 @@ export default function App() {
               />
             ) : (
             <>
+            {/* TAB 0: Ruang Belajar Kurikulum Merdeka (Kelas 1 - 6) */}
+            {activeTab === 'belajar' && (
+              <LearningCenter
+                stats={stats}
+                initialTarget={pendingLessonTarget}
+                onConsumeInitialTarget={() => setPendingLessonTarget(null)}
+                onCompleteLesson={handleCompleteLesson}
+                onStartQuizForLesson={(grade, op) => {
+                  setActiveAdventureStageId(null);
+                  handleStartQuiz(grade, op, 10, false, true);
+                }}
+                onOpenCharacterSelect={() => setActiveTab('karakter')}
+              />
+            )}
+
             {/* TAB 1: Kuis Ceria */}
             {activeTab === 'kuis' && (
               <>
@@ -672,6 +711,7 @@ export default function App() {
                       setActiveAdventureStageId(null);
                       handleStartQuiz(diff, op, cnt, isTA, isAdapt);
                     }}
+                    onOpenLesson={handleOpenLessonFromQuizSetup}
                     onOpenCharacterSelect={() => setActiveTab('karakter')}
                     dailyQuest={stats.dailyQuest}
                     onClaimDailyQuest={handleClaimDailyQuest}

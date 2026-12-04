@@ -1,21 +1,27 @@
-export type DifficultyLevel =
+export type GradeChoice =
   | 'kelas1'
   | 'kelas2'
   | 'kelas3'
   | 'kelas4'
   | 'kelas5'
-  | 'kelas6'
+  | 'kelas6';
+
+export type KurikulumElement =
+  | 'bilangan'
+  | 'aljabar'
+  | 'pengukuran'
+  | 'geometri'
+  | 'data_peluang';
+
+export type DifficultyLevel =
+  | GradeChoice
   | 'kelas1_2'
   | 'kelas3_4'
   | 'kelas5_6';
 
 export type MathOperation =
   | 'campur'
-  | 'bilangan'
-  | 'aljabar'
-  | 'pengukuran'
-  | 'geometri'
-  | 'data_peluang'
+  | KurikulumElement
   | 'tambah'
   | 'kurang'
   | 'kali'
@@ -230,6 +236,7 @@ export interface PlayerStats {
     necklace?: string;
   };
   dailyQuest?: DailyQuestProgress;
+  completedLessonIds?: string[];
   lastPlayedAt: string;
 }
 
@@ -342,4 +349,80 @@ export interface ActiveAssignmentSession {
   assignment: TeacherAssignment;
   studentName: string;
   studentClass: string;
+}
+
+export type InteractiveDemoKind =
+  | 'place_value'
+  | 'fraction'
+  | 'clock'
+  | 'angle'
+  | 'rectangle_area'
+  | 'cuboid_volume'
+  | 'number_pattern'
+  | 'ratio_mix'
+  | 'probability_bag'
+  | 'unit_converter'
+  | 'kpk_fpb'
+  | 'coordinate_map'
+  | 'data_chart_builder'
+  | 'stats_3m'
+  | 'jkw_speed'
+  | 'shape_explorer'
+  | 'missing_box'
+  | 'kabataku_order';
+
+export interface LessonComparisonTable {
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface LessonCommonMistake {
+  wrong: string;
+  right: string;
+  why: string;
+}
+
+export interface LessonSection {
+  title: string;
+  explanation: string;
+  keyPoints: string[];
+  visual?: ContextualVisualData;
+  interactiveDemo?: InteractiveDemoKind;
+  realLifeTip?: string;
+  commonMistake?: LessonCommonMistake;
+  comparisonTable?: LessonComparisonTable;
+}
+
+export interface LessonWorkedExample {
+  title?: string;
+  problem: string;
+  visual?: ContextualVisualData;
+  steps: string[];
+  finalAnswer: string;
+}
+
+export interface LessonCheckQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  visual?: ContextualVisualData;
+}
+
+export interface LearningLesson {
+  id: string;
+  grade: GradeChoice;
+  phase: 'Fase A' | 'Fase B' | 'Fase C';
+  element: KurikulumElement;
+  title: string;
+  summary: string;
+  objectives: string[];
+  formulaBox?: {
+    label: string;
+    content: string;
+  };
+  sections: LessonSection[];
+  workedExamples: LessonWorkedExample[];
+  checkQuestions: LessonCheckQuestion[];
 }

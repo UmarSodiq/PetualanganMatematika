@@ -523,6 +523,10 @@ export function getInitialStats(): PlayerStats {
       ? [selectedMascot]
       : [];
 
+    const completedLessonIds: string[] = Array.isArray(parsed.completedLessonIds)
+      ? parsed.completedLessonIds.filter((id: unknown): id is string => typeof id === 'string')
+      : [];
+
     return {
       playerName: parsed.playerName || 'Sahabat Pintar',
       selectedMascot,
@@ -543,6 +547,7 @@ export function getInitialStats(): PlayerStats {
       ownedAccessoryIds,
       equippedAccessories,
       dailyQuest,
+      completedLessonIds,
       lastPlayedAt: parsed.lastPlayedAt || new Date().toISOString(),
     };
   } catch {
@@ -571,6 +576,7 @@ function createDefaultStats(): PlayerStats {
     ownedAccessoryIds: ['hat_scholar', 'glass_round', 'neck_bowtie'],
     equippedAccessories: { hat: 'hat_scholar', glasses: 'glass_round', necklace: 'neck_bowtie' },
     dailyQuest: createDefaultDailyQuest(),
+    completedLessonIds: [],
     lastPlayedAt: new Date().toISOString(),
   };
 }
@@ -825,4 +831,34 @@ export function recordBossVictory(
   savePlayerStats(updatedStats);
 
   return { updatedStats, newBadge };
+}
+
+export function recordLessonCompletion(
+  prevStats: PlayerStats,
+  lessonId: string
+): { updatedStats: PlayerStats; isFirstCompletion: boolean; rewardStars: number } {
+  const existing = prevStats.completedLessonIds || [];
+  if (existing.includes(lessonId)) {
+    return {
+      updatedStats: prevStats,
+      isFirstCompletion: false,
+      rewardStars: 0,
+    };
+  }
+
+  const rewardStars = 2;
+  const updatedStats: PlayerStats = {
+    ...prevStats,
+    totalStars: prevStats.totalStars + rewardStars,
+    starsAvailable: (prevStats.starsAvailable || 0) + rewardStars,
+    completedLessonIds: [...existing, lessonId],
+    lastPlayedAt: new Date().toISOString(),
+  };
+
+  savePlayerStats(updatedStats);
+  return {
+    updatedStats,
+    isFirstCompletion: true,
+    rewardStars,
+  };
 }
