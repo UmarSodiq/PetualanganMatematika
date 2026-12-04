@@ -13,17 +13,32 @@ import {
   X,
   Medal,
   GraduationCap,
+  Play,
+  BarChart3,
 } from 'lucide-react';
-import { PlayerStats } from '../types/game';
+import { MathOperation, PlayerStats } from '../types/game';
 import { savePlayerStats } from '../utils/storage';
 import { sound } from '../utils/sound';
 
 interface ScoreBoardProps {
   stats: PlayerStats;
   onUpdateStats: (newStats: PlayerStats) => void;
+  onPracticeTopic?: (operation: MathOperation) => void;
 }
 
-export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) => {
+const TOPIC_LABELS: Record<string, string> = {
+  tambah: 'Penjumlahan (+)',
+  kurang: 'Pengurangan (−)',
+  kali: 'Perkalian (×)',
+  bagi: 'Pembagian (÷)',
+  uang: 'Uang Rupiah (BI)',
+  pecahan: 'Pecahan Visual',
+  waktu: 'Jam & Waktu',
+  bangun_datar: 'Bangun Datar',
+  satuan: 'Pengukuran Satuan',
+};
+
+export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats, onPracticeTopic }) => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState(stats.playerName);
   const [showCertificate, setShowCertificate] = useState(false);
@@ -176,6 +191,93 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
           </span>
         </div>
       </div>
+
+      {/* Analisis Akurasi per Topik (#1) */}
+      {(() => {
+        const entries = Object.entries(stats.topicStats || {})
+          .filter(([key, val]) => val.total > 0 && TOPIC_LABELS[key])
+          .map(([key, val]) => ({
+            key: key as MathOperation,
+            label: TOPIC_LABELS[key],
+            correct: val.correct,
+            total: val.total,
+            pct: Math.round((val.correct / val.total) * 100),
+          }))
+          .sort((a, b) => a.pct - b.pct);
+
+        if (entries.length === 0) return null;
+
+        return (
+          <div className="mt-5 p-4 sm:p-5 bg-white border-2 border-slate-200 rounded-2xl print:hidden">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-[#1CB0F6]" />
+                <h4 className="font-fun text-sm sm:text-base font-black text-slate-800">
+                  Analisis Kemampuan per Topik
+                </h4>
+              </div>
+              <span className="text-[11px] font-bold text-slate-400 hidden sm:inline">
+                Diurutkan dari yang perlu dilatih
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {entries.map((item) => {
+                const barColor =
+                  item.pct >= 80
+                    ? 'bg-[#58CC02]'
+                    : item.pct >= 55
+                    ? 'bg-amber-400'
+                    : 'bg-rose-500';
+                const badgeStyle =
+                  item.pct >= 80
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : item.pct >= 55
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200';
+
+                return (
+                  <div
+                    key={item.key}
+                    className="p-3 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-fun text-xs sm:text-sm font-black text-slate-800 truncate">
+                          {item.label}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-fun font-black tabular-nums ${badgeStyle}`}>
+                          {item.pct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden mt-1.5">
+                        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${item.pct}%` }} />
+                      </div>
+                      <p className="text-[10px] text-slate-500 font-semibold mt-1">
+                        {item.correct} benar dari {item.total} soal
+                      </p>
+                    </div>
+
+                    {onPracticeTopic && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          onPracticeTopic(item.key);
+                        }}
+                        className="px-3 py-2 min-h-[38px] rounded-xl bg-[#1CB0F6] hover:bg-[#149EE0] border-b-3 border-[#0284C7] active:border-b-0 active:translate-y-0.5 text-white font-fun font-black text-xs flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Play className="w-3 h-3 fill-white" />
+                        <span>Latih</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Certificate of Achievement Modal Overlay */}
       {showCertificate && (

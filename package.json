@@ -11,7 +11,9 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@tailwindcss/vite": "^4.3.3",
+    "@vercel/functions": "^3.12.1",
     "@vitejs/plugin-react": "^6.1.1",
     "canvas-confetti": "^1.9.4",
     "framer-motion": "^13.4.6",

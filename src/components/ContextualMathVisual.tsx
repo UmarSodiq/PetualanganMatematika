@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Banknote, Tag, ZoomIn, X, Clock, PieChart, ExternalLink, Shapes } from 'lucide-react';
+import { Banknote, Tag, ZoomIn, X, Clock, PieChart, ExternalLink, Shapes, Ruler, Scale } from 'lucide-react';
 import { ContextualVisualData, RupiahDenom } from '../types/game';
 
 interface ContextualMathVisualProps {
@@ -961,6 +961,183 @@ export const ContextualMathVisual: React.FC<ContextualMathVisualProps> = ({ visu
 
         <div className="flex items-center justify-center py-0.5">
           {renderGeometrySvg()}
+        </div>
+      </div>
+    );
+  }
+
+  // Measurement (Pengukuran Satuan: Penggaris & Timbangan) Visual
+  if (visual.kind === 'measurement') {
+    const isRuler = visual.tool === 'ruler';
+
+    const renderRulerReadSvg = () => {
+      const maxCm = visual.maxScale || 15;
+      const startX = 24;
+      const rulerW = 312;
+      const pxPerCm = rulerW / maxCm;
+      const objW = visual.value * pxPerCm;
+
+      return (
+        <svg viewBox="0 0 360 150" className="w-full max-w-[390px] h-auto" role="img" aria-label={`Penggaris mengukur ${visual.objectName}`}>
+          <rect x="4" y="4" width="352" height="142" rx="16" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
+
+          {/* Object (Colorful Pencil aligned from 0 to value) */}
+          <g>
+            {/* Dashed alignment guide lines */}
+            <line x1={startX} y1="30" x2={startX} y2="86" stroke="#1CB0F6" strokeWidth="1.6" strokeDasharray="3 3" />
+            <line x1={startX + objW} y1="30" x2={startX + objW} y2="86" stroke="#E11D48" strokeWidth="2" strokeDasharray="3 3" />
+
+            {/* Tactile Pencil body */}
+            <rect
+              x={startX}
+              y="34"
+              width={Math.max(18, objW - 14)}
+              height="24"
+              rx="4"
+              fill="#38BDF8"
+              stroke="#0284C7"
+              strokeWidth="2"
+            />
+            <rect x={startX} y="34" width="12" height="24" rx="4" fill="#FDA4AF" stroke="#E11D48" strokeWidth="1.8" />
+            <polygon
+              points={`${startX + Math.max(18, objW - 14)},34 ${startX + objW},46 ${startX + Math.max(18, objW - 14)},58`}
+              fill="#FDE68A"
+              stroke="#D97706"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={`${startX + objW - 5},42.5 ${startX + objW},46 ${startX + objW - 5},49.5`}
+              fill="#1E293B"
+            />
+          </g>
+
+          {/* Wooden Ruler */}
+          <rect x="14" y="84" width="332" height="44" rx="8" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.4" />
+          {Array.from({ length: maxCm + 1 }).map((_, cm) => {
+            const x = startX + cm * pxPerCm;
+            const isTarget = cm === visual.value;
+            return (
+              <g key={cm}>
+                <line
+                  x1={x}
+                  y1="84"
+                  x2={x}
+                  y2={cm % 5 === 0 ? 104 : 98}
+                  stroke={isTarget ? '#E11D48' : '#92400E'}
+                  strokeWidth={isTarget ? 2.6 : 1.6}
+                />
+                <text
+                  x={x}
+                  y="119"
+                  textAnchor="middle"
+                  fill={isTarget ? '#BE123C' : '#78350F'}
+                  className="font-fun font-black text-[10px]"
+                >
+                  {cm}
+                </text>
+              </g>
+            );
+          })}
+          <text x="339" y="102" textAnchor="end" className="font-fun font-bold fill-amber-800 text-[9px]">
+            cm
+          </text>
+        </svg>
+      );
+    };
+
+    const renderScaleReadSvg = () => {
+      const maxVal = visual.maxScale || 10;
+      const needleDeg = (visual.value / maxVal) * 360;
+      return (
+        <svg viewBox="0 0 260 190" className="w-full max-w-[260px] h-auto" role="img" aria-label={`Timbangan mengukur ${visual.objectName}`}>
+          <rect x="4" y="4" width="252" height="182" rx="16" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
+          {/* Top Pan & Fruit Basket */}
+          <ellipse cx="130" cy="40" rx="54" ry="12" fill="#34D399" stroke="#059669" strokeWidth="2.4" />
+          <rect x="122" y="46" width="16" height="16" fill="#94A3B8" />
+          <circle cx="116" cy="30" r="10" fill="#FB923C" stroke="#EA580C" strokeWidth="1.8" />
+          <circle cx="133" cy="27" r="11" fill="#F43F5E" stroke="#BE123C" strokeWidth="1.8" />
+          <circle cx="147" cy="31" r="9" fill="#FACC15" stroke="#CA8A04" strokeWidth="1.8" />
+
+          {/* Scale Body */}
+          <rect x="64" y="60" width="132" height="114" rx="24" fill="#E0F2FE" stroke="#0284C7" strokeWidth="3" />
+          <circle cx="130" cy="117" r="44" fill="#FFFFFF" stroke="#38BDF8" strokeWidth="2.5" />
+
+          {/* Dial Numbers 0..maxVal-1 */}
+          {Array.from({ length: maxVal }).map((_, n) => {
+            const ang = ((n / maxVal) * 360 * Math.PI) / 180;
+            const tx = 130 + 32 * Math.sin(ang);
+            const ty = 117 - 32 * Math.cos(ang);
+            return (
+              <text
+                key={n}
+                x={tx}
+                y={ty}
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="font-fun font-black fill-slate-700 text-[10px]"
+              >
+                {n}
+              </text>
+            );
+          })}
+
+          {/* Red Pointer Needle */}
+          <g transform={`rotate(${needleDeg} 130 117)`}>
+            <line x1="130" y1="122" x2="130" y2="85" stroke="#E11D48" strokeWidth="3.5" strokeLinecap="round" />
+          </g>
+          <circle cx="130" cy="117" r="5" fill="#1E293B" />
+          <text x="130" y="136" textAnchor="middle" className="font-fun font-bold fill-slate-400 text-[9px]">
+            {visual.unit}
+          </text>
+        </svg>
+      );
+    };
+
+    const renderConversionVisual = () => (
+      <div className="w-full flex flex-wrap items-center justify-center gap-2.5 py-2">
+        <div className="px-4 py-2.5 rounded-2xl bg-white border-2 border-sky-200 font-fun text-lg sm:text-xl font-black text-slate-800 shadow-2xs">
+          {visual.value.toLocaleString('id-ID')} {visual.unit}
+        </div>
+        {visual.mode === 'combine' && typeof visual.secondaryValue === 'number' && visual.secondaryUnit && (
+          <>
+            <span className="font-fun text-xl font-black text-sky-600">
+              {visual.combineOperator === '-' ? '−' : '+'}
+            </span>
+            <div className="px-4 py-2.5 rounded-2xl bg-white border-2 border-amber-200 font-fun text-lg sm:text-xl font-black text-slate-800 shadow-2xs">
+              {visual.secondaryValue.toLocaleString('id-ID')} {visual.secondaryUnit}
+            </div>
+          </>
+        )}
+        <span className="font-fun text-xl font-black text-slate-400">→</span>
+        <div className="px-4 py-2.5 rounded-2xl bg-emerald-50 border-2 border-emerald-300 font-fun text-lg sm:text-xl font-black text-emerald-800">
+          ? {visual.targetUnit}
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="my-2.5 p-3.5 sm:p-4 bg-gradient-to-br from-sky-50/75 via-white to-amber-50/50 border border-sky-200/90 rounded-2xl shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
+              {isRuler ? <Ruler className="w-4 h-4" /> : <Scale className="w-4 h-4" />}
+            </div>
+            <span className="text-xs sm:text-sm font-black text-slate-800">
+              {isRuler ? 'Pengukuran Panjang' : 'Pengukuran Berat'} · {visual.objectName}
+            </span>
+          </div>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+            {visual.mode === 'read' ? 'Baca Alat Ukur' : `Ubah ke ${visual.targetUnit}`}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-center">
+          {visual.mode === 'read'
+            ? isRuler
+              ? renderRulerReadSvg()
+              : renderScaleReadSvg()
+            : renderConversionVisual()}
         </div>
       </div>
     );

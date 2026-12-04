@@ -14,6 +14,8 @@ import {
   Map,
   Gift,
   Sparkles,
+  CloudUpload,
+  AlertCircle,
 } from 'lucide-react';
 import { QuizResult, MascotId, DailyQuestProgress } from '../types/game';
 import { sound } from '../utils/sound';
@@ -24,6 +26,7 @@ interface ResultModalProps {
   result: QuizResult;
   mascotId: MascotId;
   onPlayAgain: () => void;
+  onRetryWrongQuestions?: () => void;
   onGoHome: () => void;
   onGoAdventureMap?: () => void;
   dailyQuest?: DailyQuestProgress;
@@ -34,18 +37,25 @@ interface ResultModalProps {
     necklace?: string;
   };
   adventureStageId?: string | null;
+  assignmentTitle?: string;
+  assignmentSubmitState?: 'idle' | 'submitting' | 'submitted' | 'error';
+  onRetrySubmitAssignment?: () => void;
 }
 
 export const ResultModal: React.FC<ResultModalProps> = ({
   result,
   mascotId,
   onPlayAgain,
+  onRetryWrongQuestions,
   onGoHome,
   onGoAdventureMap,
   dailyQuest,
   onClaimDailyQuest,
   equippedAccessories,
   adventureStageId,
+  assignmentTitle,
+  assignmentSubmitState = 'idle',
+  onRetrySubmitAssignment,
 }) => {
   const [showHistory, setShowHistory] = useState(false);
 
@@ -83,6 +93,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   }, [adventureStageId]);
 
   const accuracy = Math.round((result.correctCount / result.totalQuestions) * 100);
+  const wrongCount = result.history.filter((h) => !h.isCorrect).length;
   const canClaimQuest =
     dailyQuest &&
     !dailyQuest.claimed &&
@@ -112,6 +123,45 @@ export const ResultModal: React.FC<ResultModalProps> = ({
               : 'Keren Sudah Mencoba!'}
           </h2>
         </div>
+
+        {/* Teacher Assignment Submission Status */}
+        {assignmentTitle && (
+          <div
+            className={`w-full mb-3 px-4 py-3 rounded-2xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+              assignmentSubmitState === 'submitted'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : assignmentSubmitState === 'error'
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-sky-50 border-sky-200 text-sky-900'
+            }`}
+          >
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-fun font-black">
+              {assignmentSubmitState === 'submitted' ? (
+                <CheckCircle className="w-5 h-5 text-[#58CC02] shrink-0" />
+              ) : assignmentSubmitState === 'error' ? (
+                <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+              ) : (
+                <CloudUpload className="w-5 h-5 text-[#1CB0F6] animate-pulse shrink-0" />
+              )}
+              <span>
+                {assignmentSubmitState === 'submitted'
+                  ? `Nilai "${assignmentTitle}" berhasil dikirim ke Dashboard Guru!`
+                  : assignmentSubmitState === 'error'
+                  ? `Gagal mengirim nilai "${assignmentTitle}". Coba kirim ulang.`
+                  : `Mengirim nilai "${assignmentTitle}" ke Dashboard Guru...`}
+              </span>
+            </div>
+            {assignmentSubmitState === 'error' && onRetrySubmitAssignment && (
+              <button
+                type="button"
+                onClick={onRetrySubmitAssignment}
+                className="px-3.5 py-1.5 bg-rose-500 hover:bg-rose-600 text-white font-fun font-black text-xs rounded-xl cursor-pointer shrink-0"
+              >
+                Kirim Ulang
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Adventure Unlock Strip */}
         {adventureStageId && (
@@ -280,6 +330,20 @@ export const ResultModal: React.FC<ResultModalProps> = ({
 
         {/* Clean Chunky 3D Action Controls */}
         <div className="w-full mt-3 pt-3 border-t-2 border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          {wrongCount > 0 && onRetryWrongQuestions && !assignmentTitle && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                onRetryWrongQuestions();
+              }}
+              className="flex-1 min-h-[50px] flex items-center justify-center gap-2 py-3 px-4 bg-[#FF9600] hover:bg-[#EB8A00] border-b-4 border-[#CC7700] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm rounded-2xl transition-all cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" strokeWidth={2.6} />
+              <span>ULANGI {wrongCount} SALAH</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {

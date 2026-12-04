@@ -9,7 +9,8 @@ export type MathOperation =
   | 'uang'
   | 'pecahan'
   | 'waktu'
-  | 'bangun_datar';
+  | 'bangun_datar'
+  | 'satuan';
 
 export type AdaptiveTier = 1 | 2 | 3;
 
@@ -59,6 +60,19 @@ export type ContextualVisualData =
       showUnitGrid?: boolean;
       shapeName: string;
       hideShapeName?: boolean;
+    }
+  | {
+      kind: 'measurement';
+      tool: 'ruler' | 'scale';
+      mode: 'read' | 'convert' | 'combine';
+      objectName: string;
+      value: number;
+      unit: 'cm' | 'm' | 'km' | 'g' | 'kg';
+      secondaryValue?: number;
+      secondaryUnit?: 'cm' | 'm' | 'g' | 'kg';
+      combineOperator?: '+' | '-';
+      targetUnit: 'cm' | 'm' | 'km' | 'g' | 'kg';
+      maxScale?: number;
     };
 
 export type QuizMode = 'standard' | 'time_attack';
@@ -143,6 +157,7 @@ export interface PlayerStats {
   unlockedBadgeIds: string[];
   playedLevels: DifficultyLevel[];
   playedMascots?: MascotId[];
+  topicStats?: Record<string, { correct: number; total: number }>;
   adventureProgress: Record<string, number>; // stageId -> stars (1-3)
   ownedMascotIds?: MascotId[];
   ownedAccessoryIds: string[];
@@ -230,4 +245,38 @@ export interface QuizResult {
   isTimeAttack?: boolean;
   history: QuizHistoryItem[];
   newlyUnlockedBadges: Badge[];
+}
+
+export interface TeacherAssignment {
+  code: string;
+  title: string;
+  teacherName: string;
+  difficulty: DifficultyLevel;
+  operation: MathOperation;
+  questionCount: number;
+  isTimeAttack: boolean;
+  createdAt: string;
+  submissionCount?: number;
+  avgAccuracy?: number;
+}
+
+export interface AssignmentSubmission {
+  id: number;
+  assignmentCode: string;
+  studentName: string;
+  studentClass: string;
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  accuracy: number;
+  stars: number;
+  timeSeconds: number;
+  wrongQuestions: string[];
+  submittedAt: string;
+}
+
+export interface ActiveAssignmentSession {
+  assignment: TeacherAssignment;
+  studentName: string;
+  studentClass: string;
 }

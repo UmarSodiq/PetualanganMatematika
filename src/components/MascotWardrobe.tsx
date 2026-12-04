@@ -327,9 +327,9 @@ export const MascotWardrobe: React.FC<MascotWardrobeProps> = ({ stats, onUpdateS
   });
 
   return (
-    <div className="w-full max-w-4xl mx-auto my-4 space-y-5">
+    <div className="w-full max-w-5xl mx-auto my-2 space-y-5">
       {/* Studio Header & Mascot Showcase */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs">
+      <div className="bg-white rounded-3xl border-2 border-slate-200 border-b-4 p-4 sm:p-6">
         <div className="flex flex-col md:flex-row items-center justify-between gap-6">
           {/* Left: Store Branding & Live Runway */}
           <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left flex-1 min-w-0">

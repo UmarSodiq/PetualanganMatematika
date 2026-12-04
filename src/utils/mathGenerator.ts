@@ -1258,6 +1258,361 @@ function generateGeometryQuestion(
   };
 }
 
+function generateMeasurementQuestion(
+  difficulty: DifficultyLevel,
+  id: string,
+  adaptiveTier: AdaptiveTier
+): Question {
+  const formatUnitValue = (n: number, unit: string) => `${n.toLocaleString('id-ID')} ${unit}`;
+
+  const makeUnitOptions = (answer: number, candidates: number[], unit: string) => {
+    const options = buildGeometryOptions(answer, candidates);
+    const optionLabels: Record<number, string> = {};
+    options.forEach((o) => {
+      optionLabels[o] = formatUnitValue(o, unit);
+    });
+    return { options, optionLabels };
+  };
+
+  // -------------------------------------------------------------
+  // KELAS 1 - 2 SD: Membaca Penggaris (cm) & Timbangan (kg)
+  // -------------------------------------------------------------
+  if (difficulty === 'kelas1_2') {
+    const useScale = adaptiveTier >= 2 && Math.random() > 0.5;
+    if (!useScale) {
+      const items = ['Pensil Warna', 'Krayon Biru', 'Penghapus Karet', 'Pita Kado', 'Sisir Rambut'];
+      const objectName = items[randomInt(0, items.length - 1)];
+      const lengthCm = randomInt(3, adaptiveTier === 1 ? 10 : 14);
+      const { options, optionLabels } = makeUnitOptions(
+        lengthCm,
+        [lengthCm + 1, lengthCm + 2, Math.max(2, lengthCm - 1), Math.max(2, lengthCm - 2)],
+        'cm'
+      );
+
+      return {
+        id,
+        text: `Berapa panjang ${objectName} pada penggaris ini?`,
+        num1: lengthCm,
+        operator: '+',
+        num2: 0,
+        answer: lengthCm,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Kiko meletakkan ${objectName} tepat mulai dari angka 0 di penggaris. Amati ujung kanannya menunjuk angka berapa!`,
+        hint: `Lihat angka pada penggaris tepat di bawah ujung kanan ${objectName}.`,
+        explanation: `Ujung ${objectName} dimulai dari 0 cm dan berakhir di angka ${lengthCm} cm, jadi panjangnya ${lengthCm} cm.`,
+        contextualVisual: {
+          kind: 'measurement',
+          tool: 'ruler',
+          mode: 'read',
+          objectName,
+          value: lengthCm,
+          unit: 'cm',
+          targetUnit: 'cm',
+          maxScale: 15,
+        },
+      };
+    }
+
+    const fruits = ['Semangka Segar', 'Jeruk Manis', 'Apel Merah', 'Beras Kantong', 'Mangga Harum'];
+    const objectName = fruits[randomInt(0, fruits.length - 1)];
+    const weightKg = randomInt(1, adaptiveTier === 3 ? 9 : 6);
+    const { options, optionLabels } = makeUnitOptions(
+      weightKg,
+      [weightKg + 1, weightKg + 2, Math.max(1, weightKg - 1), weightKg + 3],
+      'kg'
+    );
+
+    return {
+      id,
+      text: `Berapa berat ${objectName} pada timbangan ini?`,
+      num1: weightKg,
+      operator: '+',
+      num2: 0,
+      answer: weightKg,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Ibu menimbang ${objectName} di timbangan dapur. Lihat jarum merah timbangan menunjuk ke angka berapa!`,
+      hint: `Amati angka yang ditunjuk langsung oleh jarum merah pada timbangan.`,
+      explanation: `Jarum timbangan menunjuk tepat ke angka ${weightKg}, sehingga berat ${objectName} adalah ${weightKg} kg.`,
+      contextualVisual: {
+        kind: 'measurement',
+        tool: 'scale',
+        mode: 'read',
+        objectName,
+        value: weightKg,
+        unit: 'kg',
+        targetUnit: 'kg',
+        maxScale: 10,
+      },
+    };
+  }
+
+  // -------------------------------------------------------------
+  // KELAS 3 - 4 SD: Konversi Satuan Panjang (m <-> cm) & Berat (kg <-> g)
+  // -------------------------------------------------------------
+  if (difficulty === 'kelas3_4') {
+    const mode = randomInt(0, 3);
+    if (mode === 0) {
+      // m -> cm
+      const m = randomInt(2, adaptiveTier === 3 ? 12 : 8);
+      const answer = m * 100;
+      const { options, optionLabels } = makeUnitOptions(
+        answer,
+        [m * 10, m * 1000, (m + 1) * 100, Math.max(100, (m - 1) * 100)],
+        'cm'
+      );
+      return {
+        id,
+        text: `${m} m = ... cm`,
+        num1: m,
+        operator: '×',
+        num2: 100,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Panjang tali pramuka milik Robi adalah ${m} meter (m). Berapa panjang tali tersebut dalam sentimeter (cm)?`,
+        hint: `Ingat: 1 meter (m) = 100 sentimeter (cm). Kalikan ${m} × 100.`,
+        explanation: `Karena 1 m = 100 cm, maka ${m} m = ${m} × 100 = ${formatUnitValue(answer, 'cm')}.`,
+        contextualVisual: {
+          kind: 'measurement',
+          tool: 'ruler',
+          mode: 'convert',
+          objectName: 'Tali Pramuka',
+          value: m,
+          unit: 'm',
+          targetUnit: 'cm',
+        },
+      };
+    }
+
+    if (mode === 1) {
+      // cm -> m
+      const m = randomInt(2, adaptiveTier === 3 ? 12 : 9);
+      const cm = m * 100;
+      const { options, optionLabels } = makeUnitOptions(
+        m,
+        [m + 1, m + 2, Math.max(1, m - 1), m * 10],
+        'm'
+      );
+      return {
+        id,
+        text: `${cm.toLocaleString('id-ID')} cm = ... m`,
+        num1: cm,
+        operator: '÷',
+        num2: 100,
+        answer: m,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Panjang pita hias kelas adalah ${cm.toLocaleString('id-ID')} cm. Berapa meter (m) panjang pita tersebut?`,
+        hint: `Ingat: 100 cm = 1 m. Bagi ${cm} dengan 100 (coret dua angka 0).`,
+        explanation: `${cm.toLocaleString('id-ID')} cm ÷ 100 = ${m} m.`,
+        contextualVisual: {
+          kind: 'measurement',
+          tool: 'ruler',
+          mode: 'convert',
+          objectName: 'Pita Hias',
+          value: cm,
+          unit: 'cm',
+          targetUnit: 'm',
+        },
+      };
+    }
+
+    if (mode === 2) {
+      // kg -> g
+      const kg = randomInt(2, adaptiveTier === 3 ? 9 : 6);
+      const answer = kg * 1000;
+      const { options, optionLabels } = makeUnitOptions(
+        answer,
+        [kg * 100, (kg + 1) * 1000, Math.max(1000, (kg - 1) * 1000), kg * 500],
+        'g'
+      );
+      return {
+        id,
+        text: `${kg} kg = ... g`,
+        num1: kg,
+        operator: '×',
+        num2: 1000,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Bubu membeli ${kg} kilogram (kg) tepung terigu untuk membuat kue. Berapa gram (g) berat tepung tersebut?`,
+        hint: `Ingat: 1 kg = 1.000 gram (g). Kalikan ${kg} × 1.000.`,
+        explanation: `1 kg = 1.000 g, sehingga ${kg} kg = ${kg} × 1.000 = ${formatUnitValue(answer, 'g')}.`,
+        contextualVisual: {
+          kind: 'measurement',
+          tool: 'scale',
+          mode: 'convert',
+          objectName: 'Tepung Kue',
+          value: kg,
+          unit: 'kg',
+          targetUnit: 'g',
+          maxScale: 10,
+        },
+      };
+    }
+
+    // g -> kg
+    const kg = randomInt(2, adaptiveTier === 3 ? 9 : 7);
+    const grams = kg * 1000;
+    const { options, optionLabels } = makeUnitOptions(
+      kg,
+      [kg + 1, kg + 2, Math.max(1, kg - 1), kg * 10],
+      'kg'
+    );
+    return {
+      id,
+      text: `${grams.toLocaleString('id-ID')} g = ... kg`,
+      num1: grams,
+      operator: '÷',
+      num2: 1000,
+      answer: kg,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Berat satu keranjang jeruk adalah ${grams.toLocaleString('id-ID')} gram. Berapa kilogram (kg) berat keranjang jeruk itu?`,
+      hint: `Ingat: 1.000 g = 1 kg. Bagi ${grams.toLocaleString('id-ID')} dengan 1.000.`,
+      explanation: `${grams.toLocaleString('id-ID')} g ÷ 1.000 = ${kg} kg.`,
+      contextualVisual: {
+        kind: 'measurement',
+        tool: 'scale',
+        mode: 'convert',
+        objectName: 'Keranjang Jeruk',
+        value: grams,
+        unit: 'g',
+        targetUnit: 'kg',
+        maxScale: 10,
+      },
+    };
+  }
+
+  // -------------------------------------------------------------
+  // KELAS 5 - 6 SD: Operasi Penjumlahan & Pengurangan Beda Satuan
+  // -------------------------------------------------------------
+  const mode = randomInt(0, 2);
+  if (mode === 0) {
+    // m + cm -> cm
+    const m = randomInt(2, adaptiveTier === 3 ? 8 : 5);
+    const extraCm = randomInt(1, 9) * 10 + (adaptiveTier === 3 ? 5 : 0);
+    const answer = m * 100 + extraCm;
+    const { options, optionLabels } = makeUnitOptions(
+      answer,
+      [answer + 100, Math.max(50, answer - 100), m * 10 + extraCm, answer + 50],
+      'cm'
+    );
+    return {
+      id,
+      text: `${m} m + ${extraCm} cm = ... cm`,
+      num1: m * 100,
+      operator: '+',
+      num2: extraCm,
+      answer,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Panjang bambu pertama ${m} m dan bambu kedua ${extraCm} cm. Jika disambung, berapa panjang seluruhnya dalam cm?`,
+      hint: `Ubah dulu ${m} m menjadi ${m * 100} cm, lalu tambahkan dengan ${extraCm} cm.`,
+      explanation: `${m} m = ${m * 100} cm. Maka ${m * 100} cm + ${extraCm} cm = ${formatUnitValue(answer, 'cm')}.`,
+      contextualVisual: {
+        kind: 'measurement',
+        tool: 'ruler',
+        mode: 'combine',
+        objectName: 'Sambungan Bambu',
+        value: m,
+        unit: 'm',
+        secondaryValue: extraCm,
+        secondaryUnit: 'cm',
+        combineOperator: '+',
+        targetUnit: 'cm',
+      },
+    };
+  }
+
+  if (mode === 1) {
+    // kg + g -> g (or kg - g -> g at tier 3)
+    const isSub = adaptiveTier === 3 && Math.random() > 0.5;
+    const kg = randomInt(2, 6);
+    const extraG = randomInt(1, 8) * 100;
+    const answer = isSub ? kg * 1000 - extraG : kg * 1000 + extraG;
+    const { options, optionLabels } = makeUnitOptions(
+      answer,
+      [answer + 200, Math.max(100, answer - 200), answer + 500, isSub ? kg * 1000 + extraG : kg * 1000 - extraG],
+      'g'
+    );
+    return {
+      id,
+      text: `${kg} kg ${isSub ? '−' : '+'} ${extraG} g = ... g`,
+      num1: kg * 1000,
+      operator: isSub ? '-' : '+',
+      num2: extraG,
+      answer,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: isSub
+        ? `Ibu memiliki ${kg} kg gula pasir lalu dipakai ${extraG} g untuk membuat puding. Berapa gram sisa gula pasir Ibu?`
+        : `Sebuah paket berisi ${kg} kg buku dan ${extraG} g alat tulis. Berapa gram berat total paket tersebut?`,
+      hint: `Ubah ${kg} kg menjadi ${(kg * 1000).toLocaleString('id-ID')} g terlebih dahulu, lalu ${isSub ? 'kurangi' : 'tambahkan'} ${extraG} g.`,
+      explanation: `${kg} kg = ${(kg * 1000).toLocaleString('id-ID')} g. Jadi ${(kg * 1000).toLocaleString('id-ID')} ${isSub ? '−' : '+'} ${extraG} = ${formatUnitValue(answer, 'g')}.`,
+      contextualVisual: {
+        kind: 'measurement',
+        tool: 'scale',
+        mode: 'combine',
+        objectName: isSub ? 'Sisa Gula Pasir' : 'Paket Sekolah',
+        value: kg,
+        unit: 'kg',
+        secondaryValue: extraG,
+        secondaryUnit: 'g',
+        combineOperator: isSub ? '-' : '+',
+        targetUnit: 'g',
+        maxScale: 10,
+      },
+    };
+  }
+
+  // km + m -> m
+  const km = randomInt(1, adaptiveTier === 3 ? 5 : 3);
+  const extraM = randomInt(1, 9) * 100;
+  const answer = km * 1000 + extraM;
+  const { options, optionLabels } = makeUnitOptions(
+    answer,
+    [answer + 500, Math.max(100, answer - 500), km * 100 + extraM, answer + 1000],
+    'm'
+  );
+  return {
+    id,
+    text: `${km} km + ${extraM} m = ... m`,
+    num1: km * 1000,
+    operator: '+',
+    num2: extraM,
+    answer,
+    options,
+    optionLabels,
+    adaptiveTier,
+    storyContext: `Jarak rumah Kiko ke sekolah adalah ${km} km lebih ${extraM} m. Berapa meter jarak seluruhnya?`,
+    hint: `Ingat: 1 km = 1.000 m. Ubah ${km} km menjadi ${(km * 1000).toLocaleString('id-ID')} m, lalu tambah ${extraM} m.`,
+    explanation: `${km} km = ${(km * 1000).toLocaleString('id-ID')} m. Total jarak = ${(km * 1000).toLocaleString('id-ID')} + ${extraM} = ${formatUnitValue(answer, 'm')}.`,
+    contextualVisual: {
+      kind: 'measurement',
+      tool: 'ruler',
+      mode: 'combine',
+      objectName: 'Jarak ke Sekolah',
+      value: km,
+      unit: 'km',
+      secondaryValue: extraM,
+      secondaryUnit: 'm',
+      combineOperator: '+',
+      targetUnit: 'm',
+    },
+  };
+}
+
 export function generateAdaptiveQuestion(
   difficulty: DifficultyLevel,
   operation: MathOperation,
@@ -1278,6 +1633,9 @@ export function generateAdaptiveQuestion(
   }
   if (operation === 'bangun_datar') {
     return generateGeometryQuestion(difficulty, id, adaptiveTier);
+  }
+  if (operation === 'satuan') {
+    return generateMeasurementQuestion(difficulty, id, adaptiveTier);
   }
 
   // Determine actual operator to use

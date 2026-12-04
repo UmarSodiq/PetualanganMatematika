@@ -229,7 +229,9 @@ export const QuizCard: React.FC<QuizCardProps> = ({
     ? Math.max(0, Math.min(100, (timeLeft / 60) * 100))
     : Math.max(6, Math.min(100, Math.round(((currentIndex + (isAnswered ? 1 : 0)) / Math.max(1, totalQuestions)) * 100)));
 
-  const isGeometry = question.contextualVisual?.kind === 'geometry';
+  const isVisualFirst =
+    question.contextualVisual?.kind === 'geometry' ||
+    question.contextualVisual?.kind === 'measurement';
   const hasContextualVisual = Boolean(question.contextualVisual);
 
   return (
@@ -393,8 +395,8 @@ export const QuizCard: React.FC<QuizCardProps> = ({
           </div>
         </div>
 
-        {/* Visual First for Geometry */}
-        {isGeometry && question.contextualVisual && (
+        {/* Visual First for Geometry & Measurement */}
+        {isVisualFirst && question.contextualVisual && (
           <ContextualMathVisual visual={question.contextualVisual} />
         )}
 
@@ -408,7 +410,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         >
           <span
             className={`font-fun font-black text-slate-900 tabular-nums select-none ${
-              isGeometry
+              isVisualFirst
                 ? 'text-lg sm:text-2xl tracking-normal leading-snug'
                 : question.text.length > 16
                 ? 'text-2xl sm:text-3xl tracking-normal'
@@ -441,7 +443,7 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         </div>
 
         {/* Contextual Visuals (Rupiah, Fraction, Clock) */}
-        {question.contextualVisual && !isGeometry && (
+        {question.contextualVisual && !isVisualFirst && (
           <ContextualMathVisual visual={question.contextualVisual} />
         )}
 

@@ -537,6 +537,7 @@ export function getInitialStats(): PlayerStats {
       unlockedBadgeIds,
       playedLevels: parsed.playedLevels || [],
       playedMascots,
+      topicStats: parsed.topicStats && typeof parsed.topicStats === 'object' ? parsed.topicStats : {},
       adventureProgress: parsed.adventureProgress || { 'stage_1_1': 3 }, // stage 1-1 unlocked by default
       ownedMascotIds,
       ownedAccessoryIds,
@@ -564,6 +565,7 @@ function createDefaultStats(): PlayerStats {
     unlockedBadgeIds: [],
     playedLevels: [],
     playedMascots: [],
+    topicStats: {},
     adventureProgress: { 'stage_1_1': 3 },
     ownedMascotIds: ['kiko', 'robi', 'bubu'],
     ownedAccessoryIds: ['hat_scholar', 'glass_round', 'neck_bowtie'],
@@ -609,6 +611,34 @@ export function recordQuizCompletion(
   const playedMascotsSet = new Set<MascotId>(prevStats.playedMascots || []);
   playedMascotsSet.add(currentMascot);
   const updatedPlayedMascots = Array.from(playedMascotsSet);
+
+  // Track per-topic accuracy for parent/teacher & student weakness analysis
+  const updatedTopicStats: Record<string, { correct: number; total: number }> = {
+    ...(prevStats.topicStats || {}),
+  };
+  const addTopicSample = (topicKey: string, isCorrect: boolean) => {
+    const prev = updatedTopicStats[topicKey] || { correct: 0, total: 0 };
+    updatedTopicStats[topicKey] = {
+      correct: prev.correct + (isCorrect ? 1 : 0),
+      total: prev.total + 1,
+    };
+  };
+  if (result.operation === 'campur') {
+    const opKeyMap: Record<'+' | '-' | '×' | '÷', string> = {
+      '+': 'tambah',
+      '-': 'kurang',
+      '×': 'kali',
+      '÷': 'bagi',
+    };
+    result.history.forEach((item) => {
+      const k = opKeyMap[item.question.operator] || 'tambah';
+      addTopicSample(k, item.isCorrect);
+    });
+  } else {
+    result.history.forEach((item) => {
+      addTopicSample(result.operation, item.isCorrect);
+    });
+  }
 
   // Daily quest calculation
   const todayKey = getTodayDateKey();
@@ -688,6 +718,7 @@ export function recordQuizCompletion(
     unlockedBadgeIds: Array.from(newUnlockedIds),
     playedLevels: updatedPlayedLevels,
     playedMascots: updatedPlayedMascots,
+    topicStats: updatedTopicStats,
     dailyQuest: updatedDailyQuest,
     lastPlayedAt: new Date().toISOString(),
   };

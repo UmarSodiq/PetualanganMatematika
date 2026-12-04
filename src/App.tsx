@@ -5,8 +5,19 @@
 
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Target, Table2, Trophy, Medal, Smile, Shirt } from 'lucide-react';
-import { AdaptiveTier, DifficultyLevel, MathOperation, MascotId, PlayerStats, Question, QuizHistoryItem, QuizResult } from './types/game';
+import { Target, Table2, Trophy, Medal, Smile, Shirt, GraduationCap } from 'lucide-react';
+import {
+  ActiveAssignmentSession,
+  AdaptiveTier,
+  DifficultyLevel,
+  MathOperation,
+  MascotId,
+  PlayerStats,
+  Question,
+  QuizHistoryItem,
+  QuizResult,
+  TeacherAssignment,
+} from './types/game';
 import { generateAdaptiveQuestion, generateQuizSet } from './utils/mathGenerator';
 import { getInitialStats, recordQuizCompletion, savePlayerStats, claimDailyQuestReward } from './utils/storage';
 import { sound } from './utils/sound';
@@ -25,6 +36,8 @@ const MascotWardrobe = lazy(() => import('./components/MascotWardrobe').then((m)
 const MathPuzzles = lazy(() => import('./components/MathPuzzles').then((m) => ({ default: m.MathPuzzles })));
 const MultiplicationTable = lazy(() => import('./components/MultiplicationTable').then((m) => ({ default: m.MultiplicationTable })));
 const BossBattle = lazy(() => import('./components/BossBattle').then((m) => ({ default: m.BossBattle })));
+const TeacherDashboard = lazy(() => import('./components/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard })));
+const StudentAssignmentGate = lazy(() => import('./components/StudentAssignmentGate').then((m) => ({ default: m.StudentAssignmentGate })));
 
 function TabLoadingFallback() {
   return (
@@ -66,9 +79,45 @@ export default function App() {
   const [justCompletedStars, setJustCompletedStars] = useState<number>(0);
   const [finalResult, setFinalResult] = useState<QuizResult | null>(null);
 
+  // Teacher Assignment (?tugas=CODE) & Submission State
+  const [pendingAssignmentCode, setPendingAssignmentCode] = useState<string | null>(null);
+  const [loadedAssignment, setLoadedAssignment] = useState<TeacherAssignment | null>(null);
+  const [assignmentLoading, setAssignmentLoading] = useState<boolean>(false);
+  const [assignmentLoadError, setAssignmentLoadError] = useState<string | null>(null);
+  const [activeAssignmentSession, setActiveAssignmentSession] = useState<ActiveAssignmentSession | null>(null);
+  const [assignmentSubmitState, setAssignmentSubmitState] = useState<'idle' | 'submitting' | 'submitted' | 'error'>('idle');
+
   useEffect(() => {
-    // Keep sound state in sync
     setSoundEnabled(sound.isEnabled());
+
+    // Detect ?tugas=CODE or ?guru=1 from URL
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const tugasCode = params.get('tugas')?.trim().toUpperCase();
+      const guruFlag = params.get('guru');
+
+      if (tugasCode) {
+        setPendingAssignmentCode(tugasCode);
+        setAssignmentLoading(true);
+        setAssignmentLoadError(null);
+        fetch(`/api/assignments?code=${encodeURIComponent(tugasCode)}`)
+          .then(async (res) => {
+            const data = await res.json();
+            if (!res.ok) {
+              throw new Error(data.message || 'Kode tugas tidak ditemukan.');
+            }
+            setLoadedAssignment(data.assignment);
+          })
+          .catch((err) => {
+            setAssignmentLoadError(err instanceof Error ? err.message : 'Gagal memuat tugas.');
+          })
+          .finally(() => {
+            setAssignmentLoading(false);
+          });
+      } else if (guruFlag === '1' || guruFlag === 'true') {
+        setActiveTab('guru');
+      }
+    }
   }, []);
 
   const handleToggleSound = () => {
@@ -292,6 +341,111 @@ export default function App() {
     setStats(updatedStats);
     setFinalResult(resultData);
     setGameState('RESULT');
+
+    if (activeAssignmentSession) {
+      submitAssignmentResult(activeAssignmentSession, resultData);
+    }
+  };
+
+  const submitAssignmentResult = async (
+    session: ActiveAssignmentSession,
+    resultData: QuizResult
+  ) => {
+    setAssignmentSubmitState('submitting');
+    try {
+      const wrongQuestions = resultData.history
+        .filter((h) => !h.isCorrect)
+        .map((h) => h.question.text);
+      const res = await fetch('/api/submissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assignmentCode: session.assignment.code,
+          studentName: session.studentName,
+          studentClass: session.studentClass,
+          score: resultData.score,
+          correctCount: resultData.correctCount,
+          totalQuestions: resultData.totalQuestions,
+          stars: resultData.stars,
+          timeSeconds: resultData.timeSeconds,
+          wrongQuestions,
+        }),
+      });
+      if (!res.ok) throw new Error('Submit failed');
+      setAssignmentSubmitState('submitted');
+    } catch {
+      setAssignmentSubmitState('error');
+    }
+  };
+
+  const handleStartStudentAssignment = (studentName: string, studentClass: string) => {
+    if (!loadedAssignment) return;
+    const updatedStats: PlayerStats = { ...stats, playerName: studentName };
+    setStats(updatedStats);
+    savePlayerStats(updatedStats);
+
+    setActiveAssignmentSession({
+      assignment: loadedAssignment,
+      studentName,
+      studentClass,
+    });
+    setAssignmentSubmitState('idle');
+    setPendingAssignmentCode(null);
+    setActiveAdventureStageId(null);
+
+    handleStartQuiz(
+      loadedAssignment.difficulty,
+      loadedAssignment.operation,
+      loadedAssignment.questionCount,
+      loadedAssignment.isTimeAttack,
+      false
+    );
+  };
+
+  const handleCancelPendingAssignment = () => {
+    setPendingAssignmentCode(null);
+    setLoadedAssignment(null);
+    setAssignmentLoadError(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tugas');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  };
+
+  const handleRetryWrongQuestions = () => {
+    if (!finalResult) return;
+    const wrongItems = finalResult.history
+      .filter((h) => !h.isCorrect)
+      .map((h, idx) => ({
+        ...h.question,
+        id: `retry_${Date.now()}_${idx}`,
+      }));
+    if (wrongItems.length === 0) return;
+
+    setActiveAssignmentSession(null);
+    setQuestions(wrongItems);
+    setCurrentIndex(0);
+    setScore(0);
+    setStreak(0);
+    setMaxStreak(0);
+    setQuizHistory([]);
+    setIsTimeAttack(false);
+    setIsAdaptiveMode(false);
+    setAdaptiveChange(null);
+    setQuizStartTime(Date.now());
+    setGameState('PLAYING');
+    setActiveTab('kuis');
+  };
+
+  const handlePracticeTopic = (operation: MathOperation) => {
+    setActiveAssignmentSession(null);
+    setActiveAdventureStageId(null);
+    const diff: DifficultyLevel =
+      (operation === 'kali' || operation === 'bagi') && quizDifficulty === 'kelas1_2'
+        ? 'kelas3_4'
+        : quizDifficulty;
+    handleStartQuiz(diff, operation, 10, false, true);
   };
 
   const handleTimeUp = () => {
@@ -299,22 +453,31 @@ export default function App() {
   };
 
   const handlePlayAgain = () => {
+    setAssignmentSubmitState('idle');
     handleStartQuiz(
       quizDifficulty,
       quizOperation,
       questions.length || 10,
       isTimeAttack,
-      isAdaptiveMode
+      activeAssignmentSession ? false : isAdaptiveMode
     );
   };
 
   const handleGoHome = () => {
     setActiveAdventureStageId(null);
+    setActiveAssignmentSession(null);
+    setAssignmentSubmitState('idle');
     setGameState('SETUP');
     setActiveTab('kuis');
+    if (typeof window !== 'undefined' && window.location.search.includes('tugas=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tugas');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
   };
 
   const isFocusMode =
+    Boolean(pendingAssignmentCode) ||
     (activeTab === 'kuis' && gameState === 'PLAYING') ||
     (activeTab === 'peta' && Boolean(activeBossStageId));
 
@@ -441,6 +604,18 @@ export default function App() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playPop();
+                  setActiveTab('guru');
+                }}
+                className="min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-fun font-extrabold text-[#1CB0F6] hover:bg-sky-50 flex items-center gap-1.5 cursor-pointer shrink-0 border-l border-slate-200 ml-0.5 pl-3"
+                title="Buka Mode Guru (Buat Tugas & Pantau Nilai)"
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                <span className="hidden sm:inline">Guru</span>
+              </button>
             </div>
           </div>
         )}
@@ -468,6 +643,19 @@ export default function App() {
             }
             className="w-full flex-1 flex flex-col"
           >
+            {/* Student Assignment Entry Gate (?tugas=CODE) */}
+            {pendingAssignmentCode ? (
+              <StudentAssignmentGate
+                assignmentCode={pendingAssignmentCode}
+                assignment={loadedAssignment}
+                loading={assignmentLoading}
+                error={assignmentLoadError}
+                defaultStudentName={stats.playerName}
+                onStartAssignment={handleStartStudentAssignment}
+                onCancel={handleCancelPendingAssignment}
+              />
+            ) : (
+            <>
             {/* TAB 1: Kuis Ceria */}
             {activeTab === 'kuis' && (
               <>
@@ -516,6 +704,7 @@ export default function App() {
                     result={finalResult}
                     mascotId={stats.selectedMascot}
                     onPlayAgain={handlePlayAgain}
+                    onRetryWrongQuestions={handleRetryWrongQuestions}
                     onGoHome={handleGoHome}
                     onGoAdventureMap={() => {
                       setActiveAdventureStageId(null);
@@ -526,6 +715,13 @@ export default function App() {
                     onClaimDailyQuest={handleClaimDailyQuest}
                     equippedAccessories={stats.equippedAccessories}
                     adventureStageId={activeAdventureStageId}
+                    assignmentTitle={activeAssignmentSession?.assignment.title}
+                    assignmentSubmitState={assignmentSubmitState}
+                    onRetrySubmitAssignment={
+                      activeAssignmentSession && finalResult
+                        ? () => submitAssignmentResult(activeAssignmentSession, finalResult)
+                        : undefined
+                    }
                   />
                 )}
               </>
@@ -589,7 +785,11 @@ export default function App() {
 
             {/* TAB: Papan Skor */}
             {activeTab === 'skor' && (
-              <ScoreBoard stats={stats} onUpdateStats={(s) => setStats(s)} />
+              <ScoreBoard
+                stats={stats}
+                onUpdateStats={(s) => setStats(s)}
+                onPracticeTopic={handlePracticeTopic}
+              />
             )}
 
             {/* TAB: Pilih Maskot */}
@@ -605,19 +805,41 @@ export default function App() {
                 }}
               />
             )}
+
+            {/* MODE GURU: Buat Tugas & Pantau Nilai Siswa */}
+            {activeTab === 'guru' && (
+              <TeacherDashboard
+                onBackToStudentMode={() => {
+                  setActiveTab('kuis');
+                  setGameState('SETUP');
+                }}
+              />
+            )}
+            </>
+            )}
           </motion.div>
         </AnimatePresence>
         </Suspense>
       </main>
 
-      {/* Minimal Footer (Hidden on mobile and during Focus Mode) */}
+      {/* Minimal Footer with Subtle Teacher Mode Access */}
       {!isFocusMode && (
         <footer className="hidden md:block w-full border-t border-slate-200/80 bg-white/70 py-3.5 mt-auto print:hidden">
           <div className="max-w-5xl mx-auto px-4 flex items-center justify-between gap-2 text-xs text-slate-500">
             <p className="font-fun font-bold text-slate-700">
-              Petualangan Matematika Cilik
+              Petualangan Matematika Cilik · Kelas 1 – 6 SD
             </p>
-            <span>Kelas 1 – 6 SD · Belajar Sambil Bermain</span>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                setActiveTab('guru');
+              }}
+              className="inline-flex items-center gap-1.5 font-fun font-extrabold text-[#1CB0F6] hover:text-[#0284C7] transition-colors cursor-pointer"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>Mode Guru (Buat Tugas &amp; Pantau Nilai)</span>
+            </button>
           </div>
         </footer>
       )}

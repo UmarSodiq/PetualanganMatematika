@@ -10,6 +10,7 @@ import {
   PieChart,
   Clock,
   Shapes,
+  Ruler,
   Check,
   Sparkles,
 } from 'lucide-react';
@@ -118,6 +119,12 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
       label: 'Bangun Datar',
       icon: <Shapes className="w-5 h-5" strokeWidth={2.4} />,
       iconTint: 'bg-violet-100 text-violet-600',
+    },
+    {
+      id: 'satuan',
+      label: 'Satuan',
+      icon: <Ruler className="w-5 h-5" strokeWidth={2.4} />,
+      iconTint: 'bg-teal-100 text-teal-600',
     },
   ];
 
@@ -245,7 +252,7 @@ export const QuizSetup: React.FC<QuizSetupProps> = ({
             <span>Pilih Topik</span>
           </p>
 
-          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5">
             {topicOptions.map((op) => {
               const isSelected = selectedOperation === op.id;
               const isLockedForGrade1 =

@@ -15,7 +15,7 @@ import {
 import { sound } from '../utils/sound';
 import { DailyQuestProgress } from '../types/game';
 
-export type AppNavTab = 'kuis' | 'peta' | 'tabel' | 'teka_teki' | 'toko' | 'lencana' | 'skor' | 'karakter';
+export type AppNavTab = 'kuis' | 'peta' | 'tabel' | 'teka_teki' | 'toko' | 'lencana' | 'skor' | 'karakter' | 'guru';
 
 interface TopNavProps {
   currentTab: AppNavTab;

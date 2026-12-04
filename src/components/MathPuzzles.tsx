@@ -160,28 +160,28 @@ export const MathPuzzles: React.FC<MathPuzzlesProps> = ({ onRewardStar }) => {
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto my-4 space-y-4">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-purple-500 via-indigo-500 to-purple-600 p-4 sm:p-6 rounded-3xl border border-purple-400 shadow-md text-white flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/20 backdrop-blur-xs rounded-full text-xs font-black text-purple-100 mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Asah Otak & Logika Matematika</span>
+    <div className="w-full max-w-4xl mx-auto my-2 space-y-4">
+      {/* Clean Duolingo-Style Header */}
+      <div className="bg-white p-4 sm:p-5 rounded-3xl border-2 border-slate-200 border-b-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" />
           </div>
-          <h2 className="font-fun text-2xl sm:text-3xl font-black leading-tight">
-            Teka-Teki Angka Ajaib
-          </h2>
-          <p className="text-xs sm:text-sm text-purple-100 font-medium mt-1">
-            Uji ketangkasan nalarmu dengan timbangan seimbang, pola deret angka, dan piramida hitung!
-          </p>
+          <div>
+            <h2 className="font-fun text-xl sm:text-2xl font-black text-slate-800 leading-tight">
+              Teka-Teki Logika
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 font-semibold">
+              Latih nalar dengan timbangan, pola deret, dan piramida angka.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-white/20 px-3.5 py-2 rounded-2xl border border-white/25">
-          <Award className="w-5 h-5 text-yellow-300" />
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-purple-200">Kombo Teka-Teki</p>
-            <p className="font-fun text-lg font-black text-white">{streak}x Benar</p>
-          </div>
+        <div className="flex items-center gap-2 bg-amber-50 px-3.5 py-2 rounded-2xl border-2 border-amber-200 shrink-0">
+          <Award className="w-5 h-5 text-amber-500" />
+          <span className="font-fun text-sm sm:text-base font-black text-amber-900 tabular-nums">
+            Kombo {streak}×
+          </span>
         </div>
       </div>
 
@@ -189,9 +189,9 @@ export const MathPuzzles: React.FC<MathPuzzlesProps> = ({ onRewardStar }) => {
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {(
           [
-            { id: 'balance', label: 'Timbangan Seimbang', Icon: Scale },
-            { id: 'sequence', label: 'Pola Deret Angka', Icon: Binary },
-            { id: 'pyramid', label: 'Piramida Hitung', Icon: Layers },
+            { id: 'balance', label: 'Timbangan', Icon: Scale },
+            { id: 'sequence', label: 'Pola Deret', Icon: Binary },
+            { id: 'pyramid', label: 'Piramida', Icon: Layers },
           ] as const
         ).map((tab) => (
           <button
@@ -201,20 +201,20 @@ export const MathPuzzles: React.FC<MathPuzzlesProps> = ({ onRewardStar }) => {
               setActiveType(tab.id);
               resetForNext(tab.id);
             }}
-            className={`min-h-[50px] p-2.5 sm:p-3 rounded-2xl border transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 active:scale-95 touch-manipulation cursor-pointer ${
+            className={`min-h-[50px] p-2.5 sm:p-3 rounded-2xl border-2 border-b-4 transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 active:translate-y-0.5 active:border-b-2 touch-manipulation cursor-pointer ${
               activeType === tab.id
-                ? 'bg-white border-purple-400 ring-2 ring-purple-300 shadow-md text-purple-900 font-black'
-                : 'bg-white/80 border-slate-200 text-slate-600 hover:border-slate-300 font-bold'
+                ? 'bg-violet-50 border-violet-500 border-b-violet-700 text-violet-900 font-fun font-black'
+                : 'bg-white border-slate-200 border-b-slate-300 text-slate-600 hover:bg-slate-50 font-fun font-bold'
             }`}
           >
-            <tab.Icon className="w-5 h-5 text-purple-600" />
+            <tab.Icon className="w-5 h-5 text-violet-600" />
             <span className="text-xs sm:text-sm text-center">{tab.label}</span>
           </button>
         ))}
       </div>
 
       {/* Main Puzzle Card */}
-      <div className="bg-white/95 p-5 sm:p-7 rounded-3xl border border-slate-200/90 shadow-xs flex flex-col items-center">
+      <div className="bg-white p-5 sm:p-7 rounded-3xl border-2 border-slate-200 border-b-4 flex flex-col items-center">
         {/* 1. TIMBANGAN SEIMBANG */}
         {activeType === 'balance' && (
           <div className="w-full max-w-xl text-center space-y-4">
