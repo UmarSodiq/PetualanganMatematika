@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Banknote, Tag, ZoomIn, X, Clock, PieChart, ExternalLink } from 'lucide-react';
+import { Banknote, Tag, ZoomIn, X, Clock, PieChart, ExternalLink, Shapes } from 'lucide-react';
 import { ContextualVisualData, RupiahDenom } from '../types/game';
 
 interface ContextualMathVisualProps {
@@ -372,11 +372,11 @@ export const ContextualMathVisual: React.FC<ContextualMathVisualProps> = ({ visu
     );
   }
 
-  // visual.kind === 'clock'
-  const hourAngle = ((visual.hour % 12) + visual.minute / 60) * 30;
-  const minuteAngle = visual.minute * 6;
+  if (visual.kind === 'clock') {
+    const hourAngle = ((visual.hour % 12) + visual.minute / 60) * 30;
+    const minuteAngle = visual.minute * 6;
 
-  return (
+    return (
     <div className="my-2.5 p-3.5 sm:p-4 bg-gradient-to-br from-sky-50/70 via-white to-indigo-50/50 border border-sky-200/90 rounded-2xl shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
@@ -493,5 +493,478 @@ export const ContextualMathVisual: React.FC<ContextualMathVisualProps> = ({ visu
         </div>
       </div>
     </div>
-  );
+    );
+  }
+
+  // Geometry (Bangun Datar) Visual — Modern Tactile Drafting Style
+  if (visual.kind === 'geometry') {
+    const unit = visual.unit || 'cm';
+    const isPerimeter = visual.metric === 'perimeter';
+    const isArea = visual.metric === 'area';
+    const isCorners = visual.metric === 'corners';
+    const isSides = visual.metric === 'sides';
+    const isIdentify = visual.metric === 'identify';
+
+    const theme = isPerimeter
+      ? {
+          gradStart: '#D1FAE5',
+          gradEnd: '#A7F3D0',
+          stroke: '#059669',
+          strokeWidth: 4.5,
+          badgeBg: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+          badgeText: 'Keliling · Jumlahkan Sisi Tepi',
+          cardBg: 'from-emerald-50/75 via-white to-teal-50/60 border-emerald-200/90',
+          iconBg: 'bg-emerald-100 text-emerald-700',
+        }
+      : isArea
+      ? {
+          gradStart: '#E0E7FF',
+          gradEnd: '#C7D2FE',
+          stroke: '#4F46E5',
+          strokeWidth: 3.5,
+          badgeBg: 'bg-indigo-100 text-indigo-900 border-indigo-200',
+          badgeText: visual.showUnitGrid ? 'Luas · Hitung Petak Satuan' : 'Luas · Daerah di Dalam Bangun',
+          cardBg: 'from-indigo-50/75 via-white to-violet-50/60 border-indigo-200/90',
+          iconBg: 'bg-indigo-100 text-indigo-700',
+        }
+      : {
+          gradStart: '#FEF3C7',
+          gradEnd: '#FDE68A',
+          stroke: '#D97706',
+          strokeWidth: 4,
+          badgeBg: 'bg-amber-100 text-amber-900 border-amber-200',
+          badgeText: isIdentify ? 'Tebak Nama Bangun' : isCorners ? 'Hitung Titik Pojok Merah' : 'Hitung Garis Sisi Berwarna',
+          cardBg: 'from-amber-50/75 via-white to-orange-50/50 border-amber-200/90',
+          iconBg: 'bg-amber-100 text-amber-700',
+        };
+
+    const edgeColors = ['#4F46E5', '#0EA5E9', '#10B981', '#F59E0B', '#F43F5E', '#8B5CF6'];
+
+    const renderPillLabel = (
+      x: number,
+      y: number,
+      text: string,
+      color: 'slate' | 'rose' | 'emerald' = 'slate'
+    ) => {
+      const padX = 10;
+      const boxW = Math.max(54, text.length * 7.6 + padX * 2);
+      const boxH = 24;
+      const styles =
+        color === 'rose'
+          ? { fill: '#FFF1F2', stroke: '#FDA4AF', textFill: '#BE123C' }
+          : color === 'emerald'
+          ? { fill: '#ECFDF5', stroke: '#6EE7B7', textFill: '#047857' }
+          : { fill: '#FFFFFF', stroke: '#CBD5E1', textFill: '#0F172A' };
+
+      return (
+        <g>
+          <rect
+            x={x - boxW / 2}
+            y={y - boxH / 2}
+            width={boxW}
+            height={boxH}
+            rx={12}
+            fill={styles.fill}
+            stroke={styles.stroke}
+            strokeWidth="1.6"
+          />
+          <text
+            x={x}
+            y={y + 0.5}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={styles.textFill}
+            className="font-fun font-black text-[12px]"
+          >
+            {text}
+          </text>
+        </g>
+      );
+    };
+
+    const renderDimHorizontal = (x1: number, x2: number, y: number, label: string, color: 'slate' | 'emerald' = 'slate') => {
+      const midX = (x1 + x2) / 2;
+      const lineColor = color === 'emerald' ? '#059669' : '#64748B';
+      return (
+        <g>
+          <line x1={x1} y1={y - 5} x2={x1} y2={y + 5} stroke={lineColor} strokeWidth="1.8" strokeLinecap="round" />
+          <line x1={x2} y1={y - 5} x2={x2} y2={y + 5} stroke={lineColor} strokeWidth="1.8" strokeLinecap="round" />
+          <line x1={x1} y1={y} x2={x2} y2={y} stroke={lineColor} strokeWidth="1.8" strokeDasharray="3 3" />
+          {renderPillLabel(midX, y, label, color)}
+        </g>
+      );
+    };
+
+    const renderDimVertical = (x: number, y1: number, y2: number, label: string, labelOffsetX: number) => {
+      const midY = (y1 + y2) / 2;
+      return (
+        <g>
+          <line x1={x - 5} y1={y1} x2={x + 5} y2={y1} stroke="#64748B" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1={x - 5} y1={y2} x2={x + 5} y2={y2} stroke="#64748B" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1={x} y1={y1} x2={x} y2={y2} stroke="#64748B" strokeWidth="1.8" strokeDasharray="3 3" />
+          {renderPillLabel(x + labelOffsetX, midY, label, 'slate')}
+        </g>
+      );
+    };
+
+    const renderPolygonPoints = (sidesCount: number, cx: number, cy: number, r: number, startDeg: number) => {
+      const pts: { x: number; y: number }[] = [];
+      for (let i = 0; i < sidesCount; i++) {
+        const rad = ((startDeg + (360 / sidesCount) * i) * Math.PI) / 180;
+        pts.push({ x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) });
+      }
+      return pts;
+    };
+
+    const renderColorfulSides = (pts: { x: number; y: number }[]) => (
+      <g>
+        {pts.map((p, idx) => {
+          const next = pts[(idx + 1) % pts.length];
+          const color = edgeColors[idx % edgeColors.length];
+          return (
+            <g key={idx}>
+              <line
+                x1={p.x}
+                y1={p.y}
+                x2={next.x}
+                y2={next.y}
+                stroke={color}
+                strokeWidth="6"
+                strokeLinecap="round"
+              />
+              <circle
+                cx={(p.x + next.x) / 2}
+                cy={(p.y + next.y) / 2}
+                r="3.2"
+                fill="#FFFFFF"
+              />
+            </g>
+          );
+        })}
+      </g>
+    );
+
+    const renderCornerPins = (pts: { x: number; y: number }[]) => (
+      <g>
+        {pts.map((pt, i) => (
+          <g key={i}>
+            <circle cx={pt.x} cy={pt.y} r="11" fill="#FDA4AF" opacity="0.45" />
+            <circle cx={pt.x} cy={pt.y} r="7" fill="#E11D48" stroke="#FFFFFF" strokeWidth="2.4" />
+          </g>
+        ))}
+      </g>
+    );
+
+    const renderGeometrySvg = () => {
+      const defs = (
+        <defs>
+          <linearGradient id="geoFillGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={theme.gradStart} />
+            <stop offset="100%" stopColor={theme.gradEnd} />
+          </linearGradient>
+          <pattern id="geoDotBg" width="16" height="16" patternUnits="userSpaceOnUse">
+            <circle cx="8" cy="8" r="1" fill="#CBD5E1" opacity="0.7" />
+          </pattern>
+          <filter id="geoDropShadow" x="-15%" y="-15%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#0F172A" floodOpacity="0.10" />
+          </filter>
+        </defs>
+      );
+
+      let content: React.ReactNode = null;
+
+      if (visual.shape === 'square' || visual.shape === 'rectangle') {
+        const wUnits = visual.width;
+        const hUnits = visual.height ?? visual.width;
+        const isSq = visual.shape === 'square';
+        const aspect = isSq ? 1 : Math.min(2.1, Math.max(1.3, wUnits / hUnits));
+        const maxW = isSq ? 114 : 162;
+        const maxH = isSq ? 114 : 104;
+        let rectW = maxW;
+        let rectH = rectW / aspect;
+        if (rectH > maxH) {
+          rectH = maxH;
+          rectW = rectH * aspect;
+        }
+        const centerX = isSq || isSides || isCorners || isIdentify ? 180 : 154;
+        const centerY = isSides || isCorners || isIdentify ? 108 : 96;
+        const x0 = centerX - rectW / 2;
+        const y0 = centerY - rectH / 2;
+        const x1 = x0 + rectW;
+        const y1 = y0 + rectH;
+        const corners = [
+          { x: x0, y: y0 },
+          { x: x1, y: y0 },
+          { x: x1, y: y1 },
+          { x: x0, y: y1 },
+        ];
+
+        const showTiles = Boolean(visual.showUnitGrid && wUnits <= 6 && hUnits <= 5);
+        const tilePalette = ['#818CF8', '#6366F1', '#38BDF8', '#34D399'];
+
+        content = (
+          <>
+            <g filter="url(#geoDropShadow)">
+              <rect
+                x={x0}
+                y={y0}
+                width={rectW}
+                height={rectH}
+                rx={showTiles ? 6 : 8}
+                fill={showTiles ? '#EEF2FF' : 'url(#geoFillGrad)'}
+                stroke={isSides ? 'none' : theme.stroke}
+                strokeWidth={theme.strokeWidth}
+              />
+            </g>
+
+            {showTiles && (
+              <g>
+                {Array.from({ length: hUnits }).map((_, row) =>
+                  Array.from({ length: wUnits }).map((__, col) => {
+                    const cellW = rectW / wUnits;
+                    const cellH = rectH / hUnits;
+                    const gap = 3;
+                    const fill = tilePalette[(row + col) % tilePalette.length];
+                    return (
+                      <rect
+                        key={`${row}-${col}`}
+                        x={x0 + col * cellW + gap}
+                        y={y0 + row * cellH + gap}
+                        width={cellW - gap * 2}
+                        height={cellH - gap * 2}
+                        rx={5}
+                        fill={fill}
+                        opacity="0.82"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.5"
+                      />
+                    );
+                  })
+                )}
+                {/* Column numbers along top */}
+                {Array.from({ length: wUnits }).map((_, col) => {
+                  const cellW = rectW / wUnits;
+                  return (
+                    <text
+                      key={`col-${col}`}
+                      x={x0 + col * cellW + cellW / 2}
+                      y={y0 - 11}
+                      textAnchor="middle"
+                      className="font-fun font-black fill-indigo-600 text-[11px]"
+                    >
+                      {col + 1}
+                    </text>
+                  );
+                })}
+                {/* Row numbers along left */}
+                {Array.from({ length: hUnits }).map((_, row) => {
+                  const cellH = rectH / hUnits;
+                  return (
+                    <text
+                      key={`row-${row}`}
+                      x={x0 - 13}
+                      y={y0 + row * cellH + cellH / 2 + 4}
+                      textAnchor="middle"
+                      className="font-fun font-black fill-indigo-600 text-[11px]"
+                    >
+                      {row + 1}
+                    </text>
+                  );
+                })}
+              </g>
+            )}
+
+            {/* Equal-side tick markers for square perimeter/area */}
+            {isSq && (isPerimeter || (isArea && !showTiles)) && (
+              <g stroke={theme.stroke} strokeWidth="2.4" strokeLinecap="round">
+                <line x1={centerX} y1={y0 - 5} x2={centerX} y2={y0 + 5} />
+                <line x1={centerX} y1={y1 - 5} x2={centerX} y2={y1 + 5} />
+                <line x1={x0 - 5} y1={centerY} x2={x0 + 5} y2={centerY} />
+                <line x1={x1 - 5} y1={centerY} x2={x1 + 5} y2={centerY} />
+              </g>
+            )}
+
+            {isSides && renderColorfulSides(corners)}
+            {isCorners && renderCornerPins(corners)}
+
+            {(isPerimeter || isArea) && (
+              <>
+                {renderDimHorizontal(
+                  x0,
+                  x1,
+                  y1 + 24,
+                  isSq ? `s = ${wUnits} ${unit}` : `p = ${wUnits} ${unit}`,
+                  isPerimeter ? 'emerald' : 'slate'
+                )}
+                {!isSq && renderDimVertical(x1 + 16, y0, y1, `l = ${hUnits} ${unit}`, 44)}
+              </>
+            )}
+          </>
+        );
+      } else if (visual.shape === 'triangle') {
+        const p1 = { x: 180, y: 34 };
+        const p2 = { x: 96, y: 158 };
+        const p3 = { x: 264, y: 158 };
+        const pts = [p1, p2, p3];
+        const ptsStr = pts.map((p) => `${p.x},${p.y}`).join(' ');
+
+        content = (
+          <>
+            <g filter="url(#geoDropShadow)">
+              <polygon
+                points={ptsStr}
+                fill="url(#geoFillGrad)"
+                stroke={isSides ? 'none' : theme.stroke}
+                strokeWidth={theme.strokeWidth}
+                strokeLinejoin="round"
+              />
+            </g>
+
+            {isArea && typeof visual.height === 'number' && (
+              <>
+                <line x1={p1.x} y1={p1.y} x2={p1.x} y2={p2.y} stroke="#E11D48" strokeWidth="2.5" strokeDasharray="5 4" />
+                <rect x={p1.x} y={p2.y - 12} width="12" height="12" fill="#FFE4E6" stroke="#E11D48" strokeWidth="1.8" />
+                {renderPillLabel(p1.x + 42, (p1.y + p2.y) / 2 + 4, `t = ${visual.height} ${unit}`, 'rose')}
+                {renderDimHorizontal(p2.x, p3.x, p2.y + 24, `alas = ${visual.width} ${unit}`)}
+              </>
+            )}
+
+            {isPerimeter && visual.sides && (
+              <>
+                {renderPillLabel(96, 92, `${visual.sides[0]} ${unit}`, 'emerald')}
+                {renderPillLabel(264, 92, `${visual.sides[1]} ${unit}`, 'emerald')}
+                {renderDimHorizontal(p2.x, p3.x, p2.y + 24, `${visual.sides[2]} ${unit}`, 'emerald')}
+              </>
+            )}
+
+            {isSides && renderColorfulSides(pts)}
+            {isCorners && renderCornerPins(pts)}
+          </>
+        );
+      } else if (visual.shape === 'parallelogram') {
+        const pts = [
+          { x: 122, y: 42 },
+          { x: 274, y: 42 },
+          { x: 230, y: 158 },
+          { x: 78, y: 158 },
+        ];
+        const ptsStr = pts.map((p) => `${p.x},${p.y}`).join(' ');
+        content = (
+          <>
+            <g filter="url(#geoDropShadow)">
+              <polygon
+                points={ptsStr}
+                fill="url(#geoFillGrad)"
+                stroke={theme.stroke}
+                strokeWidth={theme.strokeWidth}
+                strokeLinejoin="round"
+              />
+            </g>
+            {isArea && typeof visual.height === 'number' && (
+              <>
+                <line x1={122} y1={42} x2={122} y2={158} stroke="#E11D48" strokeWidth="2.5" strokeDasharray="5 4" />
+                <rect x={122} y={146} width="12" height="12" fill="#FFE4E6" stroke="#E11D48" strokeWidth="1.8" />
+                {renderPillLabel(168, 100, `t = ${visual.height} ${unit}`, 'rose')}
+                {renderDimHorizontal(78, 230, 182, `alas = ${visual.width} ${unit}`)}
+              </>
+            )}
+          </>
+        );
+      } else if (visual.shape === 'trapezoid') {
+        const pts = [
+          { x: 126, y: 58 },
+          { x: 234, y: 58 },
+          { x: 276, y: 158 },
+          { x: 84, y: 158 },
+        ];
+        const ptsStr = pts.map((p) => `${p.x},${p.y}`).join(' ');
+        content = (
+          <>
+            <g filter="url(#geoDropShadow)">
+              <polygon
+                points={ptsStr}
+                fill="url(#geoFillGrad)"
+                stroke={isSides ? 'none' : theme.stroke}
+                strokeWidth={theme.strokeWidth}
+                strokeLinejoin="round"
+              />
+            </g>
+            {isArea && (
+              <>
+                {typeof visual.topBase === 'number' && renderDimHorizontal(126, 234, 30, `atas = ${visual.topBase} ${unit}`)}
+                <line x1={126} y1={58} x2={126} y2={158} stroke="#E11D48" strokeWidth="2.5" strokeDasharray="5 4" />
+                <rect x={126} y={146} width="12" height="12" fill="#FFE4E6" stroke="#E11D48" strokeWidth="1.8" />
+                {typeof visual.height === 'number' && renderPillLabel(178, 108, `t = ${visual.height} ${unit}`, 'rose')}
+                {renderDimHorizontal(84, 276, 182, `bawah = ${visual.width} ${unit}`)}
+              </>
+            )}
+            {isSides && renderColorfulSides(pts)}
+            {isCorners && renderCornerPins(pts)}
+          </>
+        );
+      } else {
+        // Pentagon / Hexagon
+        const count = visual.shape === 'pentagon' ? 5 : 6;
+        const pts = renderPolygonPoints(count, 180, 108, 70, -90);
+        const ptsStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+        content = (
+          <>
+            <g filter="url(#geoDropShadow)">
+              <polygon
+                points={ptsStr}
+                fill="url(#geoFillGrad)"
+                stroke={isSides ? 'none' : theme.stroke}
+                strokeWidth={theme.strokeWidth}
+                strokeLinejoin="round"
+              />
+            </g>
+            {isSides && renderColorfulSides(pts)}
+            {isCorners && renderCornerPins(pts)}
+          </>
+        );
+      }
+
+      return (
+        <svg
+          viewBox="0 0 360 210"
+          className="w-full max-w-[380px] h-auto"
+          role="img"
+          aria-label={visual.hideShapeName ? 'Gambar bangun datar' : `Bangun datar ${visual.shapeName}`}
+        >
+          {defs}
+          <rect x="4" y="4" width="352" height="202" rx="16" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
+          <rect x="10" y="10" width="340" height="190" rx="12" fill="url(#geoDotBg)" />
+          {content}
+        </svg>
+      );
+    };
+
+    const headerTitle = visual.hideShapeName
+      ? 'Amati Gambar Bangun Datar'
+      : `Bangun Datar · ${visual.shapeName}`;
+
+    return (
+      <div className={`my-2.5 p-3.5 sm:p-4 bg-gradient-to-br ${theme.cardBg} border rounded-2xl shadow-2xs`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${theme.iconBg}`}>
+              <Shapes className="w-4 h-4" />
+            </div>
+            <span className="text-xs sm:text-sm font-black text-slate-800">
+              {headerTitle}
+            </span>
+          </div>
+          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${theme.badgeBg}`}>
+            {theme.badgeText}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-center py-0.5">
+          {renderGeometrySvg()}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 };

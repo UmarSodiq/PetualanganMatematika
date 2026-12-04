@@ -34,10 +34,10 @@
   scrollbar-width: none;  /* Firefox */
 }
 
-/* Subtle dot mesh background for joyful game atmosphere */
+/* Subtle dot mesh background for clean playful atmosphere */
 .game-pattern-bg {
-  background-color: #f8fafc;
-  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-color: #f7f9fc;
+  background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
   background-size: 24px 24px;
 }
 

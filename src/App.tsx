@@ -5,7 +5,7 @@
 
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Target, Table2, Trophy, Medal, Smile } from 'lucide-react';
+import { Target, Table2, Trophy, Medal, Smile, Shirt } from 'lucide-react';
 import { AdaptiveTier, DifficultyLevel, MathOperation, MascotId, PlayerStats, Question, QuizHistoryItem, QuizResult } from './types/game';
 import { generateAdaptiveQuestion, generateQuizSet } from './utils/mathGenerator';
 import { getInitialStats, recordQuizCompletion, savePlayerStats, claimDailyQuestReward } from './utils/storage';
@@ -314,54 +314,71 @@ export default function App() {
     setActiveTab('kuis');
   };
 
+  const isFocusMode =
+    (activeTab === 'kuis' && gameState === 'PLAYING') ||
+    (activeTab === 'peta' && Boolean(activeBossStageId));
+
+  const isProfilTab =
+    activeTab === 'karakter' ||
+    activeTab === 'toko' ||
+    activeTab === 'lencana' ||
+    activeTab === 'skor';
+
   return (
-    <div className="min-h-screen bg-slate-50 game-pattern-bg text-slate-800 flex flex-col font-sans selection:bg-indigo-100 selection:text-indigo-900">
-      {/* Top Navigation Bar with 3-Zone Contract */}
-      <TopNav
-        currentTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          if (tab !== 'kuis' && gameState === 'PLAYING') {
-            // keep game in background or let them browse
-          }
-        }}
-        soundEnabled={soundEnabled}
-        onToggleSound={handleToggleSound}
-        totalStars={stats.totalStars}
-        dailyQuest={stats.dailyQuest}
-        onOpenDailyQuest={() => {
-          setActiveTab('kuis');
-          setGameState('SETUP');
-        }}
-      />
+    <div
+      className={`min-h-screen text-slate-800 flex flex-col font-sans selection:bg-sky-100 selection:text-sky-900 ${
+        isFocusMode ? 'bg-[#F7F9FC]' : 'bg-[#F7F9FC] game-pattern-bg'
+      }`}
+    >
+      {/* Top Navigation Bar (Hidden during Quiz & Boss Focus Mode) */}
+      {!isFocusMode && (
+        <TopNav
+          currentTab={activeTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+          }}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+          totalStars={stats.totalStars}
+          dailyQuest={stats.dailyQuest}
+          onOpenDailyQuest={() => {
+            setActiveTab('kuis');
+            setGameState('SETUP');
+          }}
+        />
+      )}
 
       {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-4 py-3 md:py-6 pb-24 md:pb-8 flex flex-col print:p-0 print:max-w-none">
-        {/* Sub-menu Asah Otak (Teka-Teki vs Tabel) with animated glider */}
-        {(activeTab === 'teka_teki' || activeTab === 'tabel') && (
-          <div className="flex justify-center mb-4 sm:mb-5 print:hidden">
-            <div className="inline-flex p-1 sm:p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs gap-1 relative max-w-full overflow-x-auto no-scrollbar">
+      <main
+        className={`flex-1 w-full mx-auto px-3 sm:px-4 flex flex-col print:p-0 print:max-w-none ${
+          isFocusMode
+            ? 'max-w-4xl py-4 sm:py-6 justify-center'
+            : 'max-w-5xl py-3 md:py-5 pb-24 md:pb-8'
+        }`}
+      >
+        {/* Sub-menu Latihan (Teka-Teki vs Tabel) */}
+        {!isFocusMode && (activeTab === 'teka_teki' || activeTab === 'tabel') && (
+          <div className="flex justify-center mb-4">
+            <div className="inline-flex p-1.5 bg-white border-2 border-slate-200 rounded-2xl gap-1.5 relative max-w-full overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => {
                   sound.playPop();
                   setActiveTab('teka_teki');
                 }}
-                className={`relative min-h-[44px] px-3.5 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-fun font-bold transition-all flex items-center gap-1.5 cursor-pointer touch-manipulation active:scale-95 z-10 ${
-                  activeTab === 'teka_teki'
-                    ? 'text-white font-black'
-                    : 'text-slate-600 hover:text-slate-900'
+                className={`relative min-h-[42px] px-4 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-fun font-extrabold transition-all flex items-center gap-1.5 cursor-pointer z-10 ${
+                  activeTab === 'teka_teki' ? 'text-white' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {activeTab === 'teka_teki' && (
                   <motion.div
                     layoutId="asahOtakTabGlider"
-                    className="absolute inset-0 bg-indigo-600 rounded-xl shadow-xs -z-10"
+                    className="absolute inset-0 bg-violet-600 rounded-xl -z-10"
                     transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                   />
                 )}
-                <Target className="w-4 h-4 shrink-0" strokeWidth={2.4} />
-                <span>Teka-Teki Logika</span>
+                <Target className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                <span>Teka-Teki</span>
               </button>
               <button
                 type="button"
@@ -369,96 +386,61 @@ export default function App() {
                   sound.playPop();
                   setActiveTab('tabel');
                 }}
-                className={`relative min-h-[44px] px-3.5 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-fun font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer touch-manipulation active:scale-95 z-10 ${
-                  activeTab === 'tabel'
-                    ? 'text-white font-black'
-                    : 'text-slate-600 hover:text-slate-900'
+                className={`relative min-h-[42px] px-4 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-fun font-extrabold transition-all flex items-center gap-1.5 cursor-pointer z-10 ${
+                  activeTab === 'tabel' ? 'text-white' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {activeTab === 'tabel' && (
                   <motion.div
                     layoutId="asahOtakTabGlider"
-                    className="absolute inset-0 bg-indigo-600 rounded-xl shadow-xs -z-10"
+                    className="absolute inset-0 bg-violet-600 rounded-xl -z-10"
                     transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                   />
                 )}
-                <Table2 className="w-4 h-4 shrink-0" strokeWidth={2.4} />
-                <span>Tabel Perkalian 1-10</span>
+                <Table2 className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                <span>Tabel 1–10</span>
               </button>
             </div>
           </div>
         )}
 
-        {/* Sub-menu Prestasi, Skor & Maskot with animated glider */}
-        {(activeTab === 'lencana' || activeTab === 'skor' || activeTab === 'karakter') && (
-          <div className="flex justify-center mb-4 sm:mb-5 print:hidden">
-            <div className="inline-flex p-1 sm:p-1.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs gap-1 relative max-w-full overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playPop();
-                  setActiveTab('lencana');
-                }}
-                className={`relative min-h-[44px] px-2.5 sm:px-4 md:px-5 py-2 rounded-xl text-xs sm:text-sm font-fun font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer touch-manipulation active:scale-95 z-10 ${
-                  activeTab === 'lencana'
-                    ? 'text-white font-black'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {activeTab === 'lencana' && (
-                  <motion.div
-                    layoutId="prestasiTabGlider"
-                    className="absolute inset-0 bg-indigo-600 rounded-xl shadow-xs -z-10"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                  />
-                )}
-                <Trophy className="w-4 h-4 shrink-0" strokeWidth={2.4} />
-                <span>Lencana</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playPop();
-                  setActiveTab('skor');
-                }}
-                className={`relative min-h-[44px] px-2.5 sm:px-4 md:px-5 py-2 rounded-xl text-xs sm:text-sm font-fun font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer touch-manipulation active:scale-95 z-10 ${
-                  activeTab === 'skor'
-                    ? 'text-white font-black'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {activeTab === 'skor' && (
-                  <motion.div
-                    layoutId="prestasiTabGlider"
-                    className="absolute inset-0 bg-indigo-600 rounded-xl shadow-xs -z-10"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                  />
-                )}
-                <Medal className="w-4 h-4 shrink-0" strokeWidth={2.4} />
-                <span>Papan Skor</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sound.playPop();
-                  setActiveTab('karakter');
-                }}
-                className={`relative min-h-[44px] px-2.5 sm:px-4 md:px-5 py-2 rounded-xl text-xs sm:text-sm font-fun font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer touch-manipulation active:scale-95 z-10 ${
-                  activeTab === 'karakter'
-                    ? 'text-white font-black'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {activeTab === 'karakter' && (
-                  <motion.div
-                    layoutId="prestasiTabGlider"
-                    className="absolute inset-0 bg-indigo-600 rounded-xl shadow-xs -z-10"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                  />
-                )}
-                <Smile className="w-4 h-4 shrink-0" strokeWidth={2.4} />
-                <span>Pilih Maskot</span>
-              </button>
+        {/* Sub-menu Profilku (Maskot, Toko, Lencana, Skor) */}
+        {!isFocusMode && isProfilTab && (
+          <div className="flex justify-center mb-4 print:hidden">
+            <div className="inline-flex p-1.5 bg-white border-2 border-slate-200 rounded-2xl gap-1 relative max-w-full overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'karakter', label: 'Maskot', Icon: Smile },
+                  { id: 'toko', label: 'Toko', Icon: Shirt },
+                  { id: 'lencana', label: 'Lencana', Icon: Trophy },
+                  { id: 'skor', label: 'Skor', Icon: Medal },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      sound.playPop();
+                      setActiveTab(id);
+                    }}
+                    className={`relative min-h-[42px] px-3 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-fun font-extrabold transition-all flex items-center gap-1.5 cursor-pointer z-10 shrink-0 ${
+                      isActive ? 'text-white' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.div
+                        layoutId="profilTabGlider"
+                        className="absolute inset-0 bg-amber-500 rounded-xl -z-10"
+                        transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                      />
+                    )}
+                    <Icon className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -504,50 +486,29 @@ export default function App() {
                 )}
 
                 {gameState === 'PLAYING' && questions[currentIndex] && (
-                  <div className="flex flex-col">
-                    <div className="flex items-center justify-between mb-2 px-1">
-                      <button
-                        onClick={() => {
-                          sound.playPop();
-                          setGameState('SETUP');
-                          if (activeAdventureStageId) {
-                            setActiveTab('peta');
-                          }
-                        }}
-                        className="min-h-[44px] flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors"
-                      >
-                        <span>←</span>
-                        <span>{activeAdventureStageId ? 'Kembali ke Peta Petualangan' : 'Kembali ke Pilihan Kelas'}</span>
-                      </button>
-                      <span className="text-xs font-semibold text-slate-400">
-                        {activeAdventureStageId
-                          ? 'Tantangan Pos Petualangan'
-                          : quizDifficulty === 'kelas1_2'
-                          ? 'SD Kelas 1 - 2'
-                          : quizDifficulty === 'kelas3_4'
-                          ? 'SD Kelas 3 - 4'
-                          : 'SD Kelas 5 - 6'}
-                      </span>
-                    </div>
-
-                    <QuizCard
-                      question={questions[currentIndex]}
-                      currentIndex={currentIndex}
-                      totalQuestions={questions.length}
-                      score={score}
-                      streak={streak}
-                      mascotId={stats.selectedMascot}
-                      isTimeAttack={isTimeAttack}
-                      isAdaptiveMode={isAdaptiveMode}
-                      adaptiveTier={adaptiveTier}
-                      adaptiveChange={adaptiveChange}
-                      onAnswerSubmit={handleAnswerSubmit}
-                      onNextQuestion={handleNextQuestion}
-                      onTimeUp={handleTimeUp}
-                      isLastQuestion={currentIndex === questions.length - 1}
-                      equippedAccessories={stats.equippedAccessories}
-                    />
-                  </div>
+                  <QuizCard
+                    question={questions[currentIndex]}
+                    currentIndex={currentIndex}
+                    totalQuestions={questions.length}
+                    score={score}
+                    streak={streak}
+                    mascotId={stats.selectedMascot}
+                    isTimeAttack={isTimeAttack}
+                    isAdaptiveMode={isAdaptiveMode}
+                    adaptiveTier={adaptiveTier}
+                    adaptiveChange={adaptiveChange}
+                    onAnswerSubmit={handleAnswerSubmit}
+                    onNextQuestion={handleNextQuestion}
+                    onTimeUp={handleTimeUp}
+                    onExitQuiz={() => {
+                      setGameState('SETUP');
+                      if (activeAdventureStageId) {
+                        setActiveTab('peta');
+                      }
+                    }}
+                    isLastQuestion={currentIndex === questions.length - 1}
+                    equippedAccessories={stats.equippedAccessories}
+                  />
                 )}
 
                 {gameState === 'RESULT' && finalResult && (
@@ -649,32 +610,27 @@ export default function App() {
         </Suspense>
       </main>
 
-      {/* Clean, Non-Slop Footer (Hidden on mobile when bottom bar is present) */}
-      <footer className="hidden md:block w-full border-t border-slate-200/80 bg-white/70 py-4 mt-auto print:hidden">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <p className="font-semibold text-slate-700">
-            Petualangan Matematika Cilik · Game Edukasi Interaktif SD
-          </p>
-          <div className="flex items-center gap-3">
-            <span>Kelas 1 - 6 SD</span>
-            <span aria-hidden="true">·</span>
-            <span>Bebas Gangguan Iklan</span>
-            <span aria-hidden="true">·</span>
-            <span>Audio & Karakter Ceria</span>
+      {/* Minimal Footer (Hidden on mobile and during Focus Mode) */}
+      {!isFocusMode && (
+        <footer className="hidden md:block w-full border-t border-slate-200/80 bg-white/70 py-3.5 mt-auto print:hidden">
+          <div className="max-w-5xl mx-auto px-4 flex items-center justify-between gap-2 text-xs text-slate-500">
+            <p className="font-fun font-bold text-slate-700">
+              Petualangan Matematika Cilik
+            </p>
+            <span>Kelas 1 – 6 SD · Belajar Sambil Bermain</span>
           </div>
-        </div>
-      </footer>
+        </footer>
+      )}
 
-      {/* Mobile Bottom Tab Bar for One-Handed Thumb Ergonomics */}
-      <BottomTabBar
-        currentTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          if (tab === 'kuis' && gameState === 'PLAYING') {
-            // Keep active playing state
-          }
-        }}
-      />
+      {/* Mobile Bottom Tab Bar (Hidden during Focus Mode) */}
+      {!isFocusMode && (
+        <BottomTabBar
+          currentTab={activeTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+          }}
+        />
+      )}
     </div>
   );
 }

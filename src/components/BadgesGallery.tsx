@@ -82,32 +82,32 @@ export const BadgesGallery: React.FC<BadgesGalleryProps> = ({ stats }) => {
   const bossBadgeUnlocked = ALL_BADGES.filter((b) => b.category === 'boss' && stats.unlockedBadgeIds.includes(b.id)).length;
 
   return (
-    <div className="w-full max-w-4xl mx-auto my-4 p-4 md:p-6 bg-white/95 rounded-3xl border-3 border-amber-200 shadow-md">
+    <div className="w-full max-w-5xl mx-auto my-2 p-4 sm:p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-amber-100">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b-2 border-slate-100">
         <div>
           <div className="flex items-center gap-2">
-            <Trophy className="w-6 h-6 sm:w-7 sm:h-7 text-amber-500" />
-            <h2 className="font-fun text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-800">
-              Ruang Lencana Prestasi
+            <Trophy className="w-6 h-6 text-amber-500" />
+            <h2 className="font-fun text-xl sm:text-2xl font-black text-slate-800">
+              Lencana Prestasi
             </h2>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Kumpulkan semua lencana dengan terus giat berlatih dan memecahkan teka-teki matematika!
+          <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-0.5">
+            Kumpulkan semua lencana dari kuis dan Boss Battle!
           </p>
         </div>
 
         {/* Progress Pill */}
-        <div className="flex items-center sm:flex-col sm:items-end justify-between gap-2 sm:gap-0 bg-amber-50 sm:bg-transparent p-2 sm:p-0 rounded-xl">
+        <div className="flex items-center sm:flex-col sm:items-end justify-between gap-2 sm:gap-1 bg-slate-50 sm:bg-transparent p-2.5 sm:p-0 rounded-2xl">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-600">Total Koleksi:</span>
-            <span className="font-fun text-lg sm:text-xl font-black text-amber-600 tabular-nums">
-              {unlockedCount} / {totalCount}
+            <span className="text-xs font-bold text-slate-500">Terkumpul</span>
+            <span className="font-fun text-lg font-black text-amber-600 tabular-nums">
+              {unlockedCount}/{totalCount}
             </span>
           </div>
-          <div className="w-28 sm:w-36 h-2.5 sm:h-3 bg-slate-200 sm:bg-slate-100 rounded-full overflow-hidden mt-0 sm:mt-1.5 border border-slate-200">
+          <div className="w-28 sm:w-36 h-3 bg-slate-200 rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-amber-400 to-yellow-500 rounded-full transition-all duration-500"
+              className="h-full bg-[#58CC02] rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -115,11 +115,11 @@ export const BadgesGallery: React.FC<BadgesGalleryProps> = ({ stats }) => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 sm:gap-2 my-3 sm:my-4 overflow-x-auto pb-1 relative">
+      <div className="flex items-center gap-1.5 sm:gap-2 my-4 overflow-x-auto pb-1 relative no-scrollbar">
         {(
           [
-            { id: 'all', label: 'Semua Lencana' },
-            { id: 'boss', label: `Lencana Bos (${bossBadgeUnlocked}/${bossBadgeCount})` },
+            { id: 'all', label: 'Semua' },
+            { id: 'boss', label: `Bos (${bossBadgeUnlocked}/${bossBadgeCount})` },
             { id: 'unlocked', label: `Dibuka (${unlockedCount})` },
             { id: 'locked', label: `Terkunci (${totalCount - unlockedCount})` },
           ] as const
@@ -131,16 +131,16 @@ export const BadgesGallery: React.FC<BadgesGalleryProps> = ({ stats }) => {
               sound.playPop();
               setFilter(tab.id);
             }}
-            className={`relative min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors active:scale-95 touch-manipulation flex items-center cursor-pointer z-10 ${
+            className={`relative min-h-[40px] px-4 py-1.5 rounded-2xl text-xs sm:text-sm font-fun font-extrabold whitespace-nowrap transition-colors active:scale-95 flex items-center cursor-pointer z-10 ${
               filter === tab.id
                 ? 'text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
             }`}
           >
             {filter === tab.id && (
               <motion.div
                 layoutId="badgeFilterGlider"
-                className="absolute inset-0 bg-amber-500 rounded-xl shadow-xs -z-10"
+                className="absolute inset-0 bg-[#1CB0F6] rounded-2xl -z-10"
                 transition={{ type: 'spring', stiffness: 500, damping: 35 }}
               />
             )}
@@ -157,7 +157,7 @@ export const BadgesGallery: React.FC<BadgesGalleryProps> = ({ stats }) => {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.2 }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mt-2"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-2"
         >
         {filteredBadges.map((badge) => {
           const isUnlocked = stats.unlockedBadgeIds.includes(badge.id);
@@ -166,12 +166,10 @@ export const BadgesGallery: React.FC<BadgesGalleryProps> = ({ stats }) => {
           return (
             <div
               key={badge.id}
-              className={`relative p-4 rounded-2xl border-2 transition-all duration-200 flex items-start gap-3.5 ${
+              className={`relative p-4 rounded-2xl border-2 border-b-4 transition-all flex items-start gap-3 ${
                 isUnlocked
-                  ? isBossBadge
-                    ? 'bg-gradient-to-br from-amber-50/60 to-rose-50/40 border-amber-300 ring-2 ring-amber-200 shadow-sm hover:shadow-md hover:-translate-y-0.5'
-                    : 'bg-white border-amber-200 shadow-sm hover:shadow-md hover:-translate-y-0.5'
-                  : 'bg-slate-50/70 border-slate-200 opacity-70'
+                  ? 'bg-white border-amber-300 border-b-amber-400'
+                  : 'bg-slate-50/70 border-slate-200 border-b-slate-200 opacity-70'
               }`}
             >
               {/* Badge Icon Emblem */}

@@ -8,11 +8,21 @@ export type MathOperation =
   | 'bagi'
   | 'uang'
   | 'pecahan'
-  | 'waktu';
+  | 'waktu'
+  | 'bangun_datar';
 
 export type AdaptiveTier = 1 | 2 | 3;
 
 export type RupiahDenom = 1000 | 2000 | 5000 | 10000 | 20000 | 50000 | 100000;
+
+export type GeometryShape =
+  | 'square'
+  | 'rectangle'
+  | 'triangle'
+  | 'parallelogram'
+  | 'trapezoid'
+  | 'pentagon'
+  | 'hexagon';
 
 export type ContextualVisualData =
   | {
@@ -36,6 +46,19 @@ export type ContextualVisualData =
       minute: number;
       deltaMinutes?: number;
       activityLabel?: string;
+    }
+  | {
+      kind: 'geometry';
+      shape: GeometryShape;
+      metric: 'identify' | 'sides' | 'corners' | 'perimeter' | 'area';
+      width: number;
+      height?: number;
+      topBase?: number;
+      sides?: [number, number, number];
+      unit?: string;
+      showUnitGrid?: boolean;
+      shapeName: string;
+      hideShapeName?: boolean;
     };
 
 export type QuizMode = 'standard' | 'time_attack';

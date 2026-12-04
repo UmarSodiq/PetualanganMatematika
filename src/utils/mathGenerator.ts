@@ -1,4 +1,4 @@
-import { AdaptiveTier, DifficultyLevel, MathOperation, Question, RupiahDenom } from '../types/game';
+import type { AdaptiveTier, DifficultyLevel, GeometryShape, MathOperation, Question, RupiahDenom } from '../types/game';
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -713,6 +713,551 @@ function generateClockQuestion(
   };
 }
 
+function buildGeometryOptions(answer: number, candidates: number[]): number[] {
+  const set = new Set<number>([answer]);
+  for (const c of shuffleArray(candidates)) {
+    if (c > 0 && Number.isInteger(c) && !set.has(c) && set.size < 4) {
+      set.add(c);
+    }
+  }
+  let offset = 2;
+  while (set.size < 4) {
+    if (answer + offset > 0) set.add(answer + offset);
+    if (set.size < 4 && answer - offset > 0) set.add(answer - offset);
+    offset += 2;
+  }
+  return shuffleArray(Array.from(set));
+}
+
+function makeLabeledOptions(
+  answer: number,
+  candidates: number[],
+  unitSuffix: string
+): { options: number[]; optionLabels: Record<number, string> } {
+  const options = buildGeometryOptions(answer, candidates);
+  const optionLabels: Record<number, string> = {};
+  options.forEach((o) => {
+    optionLabels[o] = `${o} ${unitSuffix}`;
+  });
+  return { options, optionLabels };
+}
+
+function generateGeometryQuestion(
+  difficulty: DifficultyLevel,
+  id: string,
+  adaptiveTier: AdaptiveTier
+): Question {
+  // -------------------------------------------------------------
+  // KELAS 1 - 2 SD: Mengenal Nama Bangun, Jumlah Sisi & Titik Sudut, Petak Satuan, Keliling Sederhana
+  // -------------------------------------------------------------
+  if (difficulty === 'kelas1_2') {
+    const modeRoll =
+      adaptiveTier === 1
+        ? Math.random() > 0.45
+          ? 0
+          : 1
+        : adaptiveTier === 2
+        ? randomInt(0, 2)
+        : randomInt(1, 3);
+
+    // Mode 0: Tebak Nama Bangun Datar (tanpa membocorkan nama bangunnya)
+    if (modeRoll === 0) {
+      const catalog: { id: number; shape: GeometryShape; name: string; clue: string; objectHint: string }[] = [
+        { id: 1, shape: 'triangle', name: 'Segitiga', clue: 'Memiliki 3 sisi lurus dan 3 titik sudut.', objectHint: 'potongan semangka atau penggaris' },
+        { id: 2, shape: 'square', name: 'Persegi', clue: 'Memiliki 4 sisi yang sama panjang.', objectHint: 'ubin lantai atau papan catur' },
+        { id: 3, shape: 'rectangle', name: 'Persegi Panjang', clue: 'Memiliki 4 sisi dengan 2 sisi panjang dan 2 sisi pendek.', objectHint: 'papan tulis atau buku tulis' },
+        { id: 4, shape: 'pentagon', name: 'Segi Lima', clue: 'Memiliki 5 sisi lurus dan 5 titik sudut.', objectHint: 'lencana bintang atau rumah kecil' },
+        { id: 5, shape: 'hexagon', name: 'Segi Enam', clue: 'Memiliki 6 sisi lurus dan 6 titik sudut.', objectHint: 'sarang lebah madu' },
+        { id: 6, shape: 'trapezoid', name: 'Trapesium', clue: 'Memiliki 4 sisi dengan sepasang sisi sejajar yang berbeda panjang.', objectHint: 'atap rumah' },
+      ];
+      const maxIdx = adaptiveTier === 1 ? 3 : catalog.length - 1;
+      const pick = catalog[randomInt(0, maxIdx)];
+      const distractors = shuffleArray(catalog.filter((c) => c.id !== pick.id)).slice(0, 3);
+      const chosen = shuffleArray([pick, ...distractors]);
+      const optionLabels: Record<number, string> = {};
+      chosen.forEach((c) => {
+        optionLabels[c.id] = c.name;
+      });
+
+      return {
+        id,
+        text: 'Apa nama bangun datar pada gambar?',
+        num1: pick.id,
+        operator: '+',
+        num2: 0,
+        answer: pick.id,
+        options: chosen.map((c) => c.id),
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Amati bentuk bangun datar berwarna di bawah ini (mirip bentuk ${pick.objectHint}). Apa nama bangun datar tersebut?`,
+        hint: pick.clue,
+        explanation: `Bangun pada gambar adalah ${pick.name}. ${pick.clue}`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: pick.shape,
+          metric: 'identify',
+          width: pick.shape === 'rectangle' ? 6 : 4,
+          height: pick.shape === 'rectangle' ? 3 : 4,
+          shapeName: pick.name,
+          hideShapeName: true,
+        },
+      };
+    }
+
+    // Mode 1: Hitung Jumlah Sisi atau Titik Sudut (tanpa membocorkan nama bangunnya)
+    if (modeRoll === 1) {
+      const shapesPool: { shape: GeometryShape; name: string; count: number }[] = [
+        { shape: 'triangle', name: 'Segitiga', count: 3 },
+        { shape: 'square', name: 'Persegi', count: 4 },
+        { shape: 'rectangle', name: 'Persegi Panjang', count: 4 },
+        { shape: 'pentagon', name: 'Segi Lima', count: 5 },
+        { shape: 'hexagon', name: 'Segi Enam', count: 6 },
+      ];
+      const pick = shapesPool[randomInt(0, adaptiveTier === 1 ? 2 : shapesPool.length - 1)];
+      const askCorners = Math.random() > 0.5;
+      const answer = pick.count;
+      const unitWord = askCorners ? 'titik sudut' : 'sisi';
+      const { options, optionLabels } = makeLabeledOptions(answer, [3, 4, 5, 6, 8], unitWord);
+
+      return {
+        id,
+        text: askCorners
+          ? 'Ada berapa titik sudut bangun ini?'
+          : 'Ada berapa jumlah sisi bangun ini?',
+        num1: answer,
+        operator: '+',
+        num2: 0,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: askCorners
+          ? 'Titik sudut adalah pojok pertemuan dua garis. Coba hitung semua titik pojok merah pada bangun di bawah ini!'
+          : 'Sisi adalah garis lurus pembentuk tepi bangun. Coba hitung seluruh garis warna di tepi bangun di bawah ini!',
+        hint: askCorners
+          ? 'Hitung pelan-pelan setiap lingkaran merah di ujung sudut bangun.'
+          : 'Hitung setiap garis tepi berwarna berbeda secara berurutan mengelilingi bangun.',
+        explanation: `Bangun pada gambar adalah ${pick.name}, yang memiliki tepat ${answer} ${unitWord}.`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: pick.shape,
+          metric: askCorners ? 'corners' : 'sides',
+          width: pick.shape === 'rectangle' ? 6 : 4,
+          height: pick.shape === 'rectangle' ? 3 : 4,
+          shapeName: pick.name,
+          hideShapeName: true,
+        },
+      };
+    }
+
+    // Mode 2: Hitung Banyak Kotak / Petak Satuan (Visual Mosaic Grid)
+    if (modeRoll === 2) {
+      const w = randomInt(2, 4);
+      const h = randomInt(2, 3);
+      const isSquare = w === h;
+      const answer = w * h;
+      const { options, optionLabels } = makeLabeledOptions(
+        answer,
+        [answer + 1, answer + 2, Math.max(2, answer - 1), w + h, answer + 3],
+        'petak'
+      );
+      const shapeName = isSquare ? 'Persegi' : 'Persegi Panjang';
+
+      return {
+        id,
+        text: 'Ada berapa seluruh petak warna di dalam bangun?',
+        num1: w,
+        operator: '×',
+        num2: h,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Bubu menyusun lantai mainan berbentuk ${shapeName} dari petak-petak persegi kecil. Hitung berapa jumlah seluruh petak satuan warna di dalamnya!`,
+        hint: `Ada ${h} baris, dan tiap baris berisi ${w} petak. Kamu boleh menghitung kotaknya satu per satu.`,
+        explanation: `Terdapat ${h} baris × ${w} kolom = ${answer} petak satuan.`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: isSquare ? 'square' : 'rectangle',
+          metric: 'area',
+          width: w,
+          height: h,
+          unit: 'petak',
+          showUnitGrid: true,
+          shapeName,
+        },
+      };
+    }
+
+    // Mode 3 (Tier 3 Kelas 1-2): Keliling Sederhana
+    const isTriangle = Math.random() > 0.5;
+    if (isTriangle) {
+      const s = randomInt(3, 7);
+      const answer = s * 3;
+      const { options, optionLabels } = makeLabeledOptions(
+        answer,
+        [s * 2, s * 4, answer + 2, Math.max(3, answer - 3)],
+        'cm'
+      );
+      return {
+        id,
+        text: `Berapa keliling segitiga dengan sisi ${s} cm ini?`,
+        num1: s,
+        operator: '+',
+        num2: s,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Robi ingin menempel pita mengelilingi tepi segitiga sama sisi. Panjang setiap sisinya adalah ${s} cm. Berapa panjang seluruh pita (kelilingnya)?`,
+        hint: `Keliling berarti menjumlahkan semua sisi tepi: ${s} + ${s} + ${s}.`,
+        explanation: `Keliling segitiga = ${s} cm + ${s} cm + ${s} cm = ${answer} cm.`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: 'triangle',
+          metric: 'perimeter',
+          width: s,
+          sides: [s, s, s],
+          unit: 'cm',
+          shapeName: 'Segitiga Sama Sisi',
+        },
+      };
+    }
+
+    const s = randomInt(2, 6);
+    const answer = s * 4;
+    const { options, optionLabels } = makeLabeledOptions(
+      answer,
+      [s * 2, s * 3, answer + 4, Math.max(4, answer - 2)],
+      'cm'
+    );
+    return {
+      id,
+      text: `Berapa keliling persegi dengan sisi ${s} cm ini?`,
+      num1: s,
+      operator: '×',
+      num2: 4,
+      answer,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Bingkai foto Kiko berbentuk Persegi dengan panjang setiap sisinya ${s} cm. Berapa keliling seluruh tepi bingkai foto tersebut?`,
+      hint: `Persegi memiliki 4 sisi yang sama panjang. Jumlahkan: ${s} + ${s} + ${s} + ${s} (atau 4 × ${s}).`,
+      explanation: `Keliling persegi = ${s} + ${s} + ${s} + ${s} = ${answer} cm.`,
+      contextualVisual: {
+        kind: 'geometry',
+        shape: 'square',
+        metric: 'perimeter',
+        width: s,
+        height: s,
+        unit: 'cm',
+        shapeName: 'Persegi',
+      },
+    };
+  }
+
+  // -------------------------------------------------------------
+  // KELAS 3 - 4 SD: Keliling & Luas Persegi, Persegi Panjang, dan Keliling Segitiga
+  // -------------------------------------------------------------
+  if (difficulty === 'kelas3_4') {
+    const mode =
+      adaptiveTier === 1
+        ? randomInt(0, 1)
+        : adaptiveTier === 2
+        ? randomInt(1, 3)
+        : randomInt(2, 4);
+
+    if (mode === 0) {
+      const s = randomInt(4, 10);
+      const answer = 4 * s;
+      const { options, optionLabels } = makeLabeledOptions(
+        answer,
+        [s * s, 2 * s, answer + 4, Math.max(4, answer - 4)],
+        'cm'
+      );
+      return {
+        id,
+        text: `Berapa keliling persegi dengan sisi ${s} cm?`,
+        num1: 4,
+        operator: '×',
+        num2: s,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Sebuah taman bunga berbentuk Persegi pada maket memiliki panjang sisi ${s} cm. Hitunglah keliling seluruh tepi taman tersebut!`,
+        hint: `Semua 4 sisi persegi sama panjang. Rumus keliling persegi = 4 × sisi = 4 × ${s}.`,
+        explanation: `Keliling persegi = 4 × ${s} cm = ${answer} cm.`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: 'square',
+          metric: 'perimeter',
+          width: s,
+          height: s,
+          unit: 'cm',
+          shapeName: 'Persegi',
+        },
+      };
+    }
+
+    if (mode === 1) {
+      const w = adaptiveTier === 1 ? randomInt(3, 6) : randomInt(5, 11);
+      let h = adaptiveTier === 1 ? randomInt(2, 5) : randomInt(3, 8);
+      if (h === w) h = Math.max(2, h - 1);
+      const p = Math.max(w, h);
+      const l = Math.min(w, h);
+      const answer = p * l;
+      const { options, optionLabels } = makeLabeledOptions(
+        answer,
+        [2 * (p + l), p + l, answer + p, Math.max(4, answer - l)],
+        'cm²'
+      );
+      return {
+        id,
+        text: `Berapa luas persegi panjang (${p} cm × ${l} cm)?`,
+        num1: p,
+        operator: '×',
+        num2: l,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Kertas origami berbentuk Persegi Panjang memiliki panjang ${p} cm dan lebar ${l} cm. Berapa luas daerah di dalam kertas origami tersebut?`,
+        hint: `Rumus luas persegi panjang = panjang × lebar = ${p} × ${l}.`,
+        explanation: `Luas persegi panjang = ${p} cm × ${l} cm = ${answer} cm².`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: 'rectangle',
+          metric: 'area',
+          width: p,
+          height: l,
+          unit: 'cm',
+          showUnitGrid: p <= 6 && l <= 5,
+          shapeName: 'Persegi Panjang',
+        },
+      };
+    }
+
+    if (mode === 2) {
+      const p = adaptiveTier === 3 ? randomInt(10, 16) : randomInt(6, 12);
+      const l = adaptiveTier === 3 ? randomInt(5, 9) : randomInt(3, Math.min(8, p - 2));
+      const answer = 2 * (p + l);
+      const { options, optionLabels } = makeLabeledOptions(
+        answer,
+        [p + l, p * l, answer + 4, Math.max(6, answer - 2)],
+        'cm'
+      );
+      return {
+        id,
+        text: `Berapa keliling persegi panjang (p = ${p} cm, l = ${l} cm)?`,
+        num1: p,
+        operator: '+',
+        num2: l,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Papan mading kelas berbentuk Persegi Panjang berukuran panjang ${p} cm dan lebar ${l} cm akan dihias pita di keempat tepinya. Berapa keliling papan tersebut?`,
+        hint: `Jumlahkan keempat sisinya: ${p} + ${l} + ${p} + ${l}, atau gunakan rumus 2 × (${p} + ${l}).`,
+        explanation: `Keliling persegi panjang = 2 × (${p} + ${l}) = 2 × ${p + l} = ${answer} cm.`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: 'rectangle',
+          metric: 'perimeter',
+          width: p,
+          height: l,
+          unit: 'cm',
+          shapeName: 'Persegi Panjang',
+        },
+      };
+    }
+
+    if (mode === 3) {
+      const s = adaptiveTier === 3 ? randomInt(8, 12) : randomInt(4, 9);
+      const answer = s * s;
+      const { options, optionLabels } = makeLabeledOptions(
+        answer,
+        [4 * s, answer + s, Math.max(4, answer - s), answer + 4],
+        'cm²'
+      );
+      return {
+        id,
+        text: `Berapa luas persegi dengan sisi ${s} cm?`,
+        num1: s,
+        operator: '×',
+        num2: s,
+        answer,
+        options,
+        optionLabels,
+        adaptiveTier,
+        storyContext: `Sehelai sapu tangan berbentuk Persegi memiliki panjang sisi ${s} cm. Hitunglah luas seluruh permukaan sapu tangan tersebut!`,
+        hint: `Rumus luas persegi = sisi × sisi = ${s} × ${s}.`,
+        explanation: `Luas persegi = ${s} cm × ${s} cm = ${answer} cm².`,
+        contextualVisual: {
+          kind: 'geometry',
+          shape: 'square',
+          metric: 'area',
+          width: s,
+          height: s,
+          unit: 'cm',
+          showUnitGrid: s <= 5,
+          shapeName: 'Persegi',
+        },
+      };
+    }
+
+    // mode 4: Keliling segitiga
+    const a = randomInt(6, 12);
+    const b = randomInt(6, 12);
+    const minC = Math.max(4, Math.abs(a - b) + 2);
+    const maxC = Math.min(15, a + b - 2);
+    const c = randomInt(minC, maxC);
+    const answer = a + b + c;
+    const { options, optionLabels } = makeLabeledOptions(
+      answer,
+      [answer + 3, Math.max(6, answer - 3), a + b, answer + 5],
+      'cm'
+    );
+    return {
+      id,
+      text: `Berapa keliling segitiga (${a} cm, ${b} cm, dan ${c} cm)?`,
+      num1: a,
+      operator: '+',
+      num2: b + c,
+      answer,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Layar perahu mainan berbentuk Segitiga memiliki panjang sisi ${a} cm, ${b} cm, dan ${c} cm. Berapa keliling layar segitiga tersebut?`,
+      hint: `Keliling segitiga diperoleh dengan menjumlahkan ketiga sisinya: ${a} + ${b} + ${c}.`,
+      explanation: `Keliling segitiga = ${a} cm + ${b} cm + ${c} cm = ${answer} cm.`,
+      contextualVisual: {
+        kind: 'geometry',
+        shape: 'triangle',
+        metric: 'perimeter',
+        width: c,
+        sides: [a, b, c],
+        unit: 'cm',
+        shapeName: 'Segitiga',
+      },
+    };
+  }
+
+  // -------------------------------------------------------------
+  // KELAS 5 - 6 SD: Luas Segitiga, Jajar Genjang, dan Trapesium
+  // -------------------------------------------------------------
+  const mode =
+    adaptiveTier === 1
+      ? randomInt(0, 1)
+      : adaptiveTier === 2
+      ? randomInt(0, 2)
+      : randomInt(1, 2);
+
+  if (mode === 0) {
+    const base = randomInt(adaptiveTier === 1 ? 3 : 4, adaptiveTier === 1 ? 7 : 10) * 2;
+    const height = randomInt(adaptiveTier === 1 ? 4 : 5, adaptiveTier === 1 ? 10 : 14);
+    const answer = (base * height) / 2;
+    const { options, optionLabels } = makeLabeledOptions(
+      answer,
+      [base * height, answer + base, Math.max(6, answer - height), answer + 6],
+      'cm²'
+    );
+    return {
+      id,
+      text: `Berapa luas segitiga (alas ${base} cm, tinggi ${height} cm)?`,
+      num1: base,
+      operator: '×',
+      num2: height,
+      answer,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Pintu tenda perkemahan berbentuk Segitiga memiliki alas ${base} cm dan tinggi tegak lurus ${height} cm. Hitunglah luas kain pintu tenda tersebut!`,
+      hint: `Rumus luas segitiga = (alas × tinggi) ÷ 2 = (${base} × ${height}) ÷ 2.`,
+      explanation: `Luas segitiga = (${base} × ${height}) ÷ 2 = ${base * height} ÷ 2 = ${answer} cm².`,
+      contextualVisual: {
+        kind: 'geometry',
+        shape: 'triangle',
+        metric: 'area',
+        width: base,
+        height,
+        unit: 'cm',
+        shapeName: 'Segitiga',
+      },
+    };
+  }
+
+  if (mode === 1) {
+    const base = randomInt(adaptiveTier === 3 ? 10 : 6, adaptiveTier === 3 ? 20 : 14);
+    const height = randomInt(adaptiveTier === 3 ? 7 : 4, adaptiveTier === 3 ? 14 : 10);
+    const answer = base * height;
+    const { options, optionLabels } = makeLabeledOptions(
+      answer,
+      [Math.round(answer / 2), 2 * (base + height), answer + base, Math.max(8, answer - height)],
+      'cm²'
+    );
+    return {
+      id,
+      text: `Berapa luas jajar genjang (alas ${base} cm, tinggi ${height} cm)?`,
+      num1: base,
+      operator: '×',
+      num2: height,
+      answer,
+      options,
+      optionLabels,
+      adaptiveTier,
+      storyContext: `Sebuah petak kebun berbentuk Jajar Genjang pada denah memiliki panjang alas ${base} cm dan tinggi tegak lurus ${height} cm. Berapa luas petak kebun tersebut?`,
+      hint: `Rumus luas jajar genjang = alas × tinggi = ${base} × ${height}.`,
+      explanation: `Luas jajar genjang = ${base} cm × ${height} cm = ${answer} cm².`,
+      contextualVisual: {
+        kind: 'geometry',
+        shape: 'parallelogram',
+        metric: 'area',
+        width: base,
+        height,
+        unit: 'cm',
+        shapeName: 'Jajar Genjang',
+      },
+    };
+  }
+
+  // mode 2: Luas Trapesium
+  const topBase = randomInt(adaptiveTier === 3 ? 6 : 4, adaptiveTier === 3 ? 12 : 9);
+  const bottomBase = topBase + randomInt(2, 5) * 2;
+  const height = randomInt(adaptiveTier === 3 ? 6 : 4, adaptiveTier === 3 ? 12 : 9);
+  const sumBases = topBase + bottomBase;
+  const answer = (sumBases * height) / 2;
+  const { options, optionLabels } = makeLabeledOptions(
+    answer,
+    [sumBases * height, bottomBase * height, answer + height, Math.max(10, answer - height)],
+    'cm²'
+  );
+  return {
+    id,
+    text: `Berapa luas trapesium (atas ${topBase} cm, bawah ${bottomBase} cm, tinggi ${height} cm)?`,
+    num1: sumBases,
+    operator: '×',
+    num2: height,
+    answer,
+    options,
+    optionLabels,
+    adaptiveTier,
+    storyContext: `Atap rumah boneka berbentuk Trapesium memiliki sisi atas ${topBase} cm, sisi bawah ${bottomBase} cm, dan tinggi ${height} cm. Berapa luas atap tersebut?`,
+    hint: `Rumus luas trapesium = ((sisi atas + sisi bawah) × tinggi) ÷ 2 = ((${topBase} + ${bottomBase}) × ${height}) ÷ 2.`,
+    explanation: `Jumlah sisi sejajar = ${topBase} + ${bottomBase} = ${sumBases} cm. Luas = (${sumBases} × ${height}) ÷ 2 = ${answer} cm².`,
+    contextualVisual: {
+      kind: 'geometry',
+      shape: 'trapezoid',
+      metric: 'area',
+      width: bottomBase,
+      topBase,
+      height,
+      unit: 'cm',
+      shapeName: 'Trapesium',
+    },
+  };
+}
+
 export function generateAdaptiveQuestion(
   difficulty: DifficultyLevel,
   operation: MathOperation,
@@ -730,6 +1275,9 @@ export function generateAdaptiveQuestion(
   }
   if (operation === 'waktu') {
     return generateClockQuestion(difficulty, id, adaptiveTier);
+  }
+  if (operation === 'bangun_datar') {
+    return generateGeometryQuestion(difficulty, id, adaptiveTier);
   }
 
   // Determine actual operator to use

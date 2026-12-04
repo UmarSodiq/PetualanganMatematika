@@ -1,6 +1,6 @@
 # Petualangan Matematika Cilik
 
-Game edukasi matematika interaktif untuk siswa SD (Kelas 1–6) dengan **Smart Adaptive Difficulty**, materi kontekstual Indonesia (pecahan uang Rupiah spesimen Bank Indonesia TE 2022, pecahan makanan, dan baca jam), **Peta Petualangan & Boss Battle**, **Teka-Teki Logika**, **Tabel Perkalian 1–10**, **Toko Kostum Maskot**, serta sistem **Lencana Prestasi** & **Piagam Sertifikat**.
+Game edukasi matematika interaktif untuk siswa SD (Kelas 1–6) dengan **Smart Adaptive Difficulty**, materi kontekstual Indonesia (pecahan uang Rupiah spesimen Bank Indonesia TE 2022, pecahan makanan, baca jam, dan bangun datar), **Peta Petualangan & Boss Battle**, **Teka-Teki Logika**, **Tabel Perkalian 1–10**, **Toko Kostum Maskot**, serta sistem **Lencana Prestasi** & **Piagam Sertifikat**.
 
 ## Menjalankan Secara Lokal
 

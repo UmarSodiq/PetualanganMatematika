@@ -43,11 +43,11 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
       : 0;
 
   return (
-    <div className="w-full max-w-4xl mx-auto my-4 p-4 md:p-6 bg-white rounded-3xl border border-amber-200/90 shadow-sm print:my-0 print:p-0 print:border-0 print:shadow-none print:bg-transparent">
+    <div className="w-full max-w-4xl mx-auto my-2 p-4 sm:p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4 print:my-0 print:p-0 print:border-0 print:shadow-none print:bg-transparent">
       {/* Player Header Card */}
-      <div className="p-4 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 rounded-2xl border border-amber-200 flex flex-wrap items-center justify-between gap-4 mb-6 print:hidden">
+      <div className="p-4 bg-slate-50 rounded-2xl border-2 border-slate-200 flex flex-wrap items-center justify-between gap-4 mb-5 print:hidden">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-amber-400 text-amber-950 flex items-center justify-center shadow-xs">
+          <div className="w-12 h-12 rounded-2xl bg-[#58CC02] border-b-4 border-[#46A302] text-white flex items-center justify-center shrink-0">
             <GraduationCap className="w-6 h-6" />
           </div>
           <div>
@@ -59,12 +59,13 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
                     value={playerNameInput}
                     onChange={(e) => setPlayerNameInput(e.target.value)}
                     maxLength={20}
-                    className="min-h-[44px] px-2.5 py-1 text-sm font-bold bg-white border border-amber-400 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                    className="min-h-[42px] px-3 py-1 text-sm font-bold bg-white border-2 border-sky-400 rounded-xl focus:outline-hidden"
                     placeholder="Nama / Panggilanmu"
                   />
                   <button
+                    type="button"
                     onClick={handleSaveName}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 bg-amber-500 text-white rounded-lg active:bg-amber-600 transition-colors"
+                    className="min-h-[42px] min-w-[42px] flex items-center justify-center p-2 bg-[#58CC02] border-b-4 border-[#46A302] text-white rounded-xl cursor-pointer"
                     title="Simpan Nama"
                   >
                     <Check className="w-4 h-4" />
@@ -72,15 +73,16 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
                 </div>
               ) : (
                 <>
-                  <h3 className="font-fun text-xl md:text-2xl font-black text-slate-800">
+                  <h3 className="font-fun text-xl sm:text-2xl font-black text-slate-800">
                     {stats.playerName}
                   </h3>
                   <button
+                    type="button"
                     onClick={() => {
                       sound.playPop();
                       setIsEditingName(true);
                     }}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-amber-700 active:text-amber-900 rounded-lg active:bg-amber-200/60 transition-colors"
+                    className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-200/70 transition-colors cursor-pointer"
                     title="Ubah Nama"
                     aria-label="Ubah Nama Panggilan"
                   >
@@ -89,16 +91,16 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
                 </>
               )}
             </div>
-            <p className="text-xs text-amber-800/80 font-medium">
-              Pelajar Matematika Hebat & Berprestasi
+            <p className="text-xs text-slate-500 font-semibold">
+              Pelajar Matematika Cilik
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="px-3.5 py-1.5 bg-white/90 border border-amber-300 rounded-xl flex items-center gap-1.5 shadow-2xs">
-            <Star className="w-4 h-4 fill-yellow-400 text-yellow-500" />
-            <span className="font-black text-sm text-yellow-900 tabular-nums">
+          <div className="px-3.5 py-2 bg-amber-50 border-2 border-amber-200 rounded-2xl flex items-center gap-1.5">
+            <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+            <span className="font-fun font-black text-sm text-amber-900 tabular-nums">
               {stats.totalStars} Bintang
             </span>
           </div>
@@ -109,43 +111,43 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
               sound.playTriumph();
               setShowCertificate(true);
             }}
-            className="min-h-[40px] px-3.5 py-1.5 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-500 text-amber-950 font-fun font-black text-xs rounded-xl shadow-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer border border-amber-400"
+            className="min-h-[42px] px-4 py-2 bg-amber-400 hover:bg-amber-500 border-b-4 border-amber-600 active:border-b-0 active:translate-y-1 text-amber-950 font-fun font-black text-xs rounded-2xl transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <GraduationCap className="w-4 h-4 text-amber-950" />
-            <span>Piagam Sertifikat Juara</span>
+            <span>Piagam Juara</span>
           </button>
         </div>
       </div>
 
-      {/* Stats Bento Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 mb-6 print:hidden">
-        <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl flex flex-col items-center text-center">
-          <Trophy className="w-6 h-6 text-amber-600 mb-1" />
-          <p className="text-xs text-slate-500 font-semibold">Skor Tertinggi</p>
+      {/* Stats Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5 print:hidden">
+        <div className="p-4 bg-amber-50/80 border-2 border-amber-200 rounded-2xl flex flex-col items-center text-center">
+          <Trophy className="w-6 h-6 text-amber-500 mb-1" />
+          <p className="text-xs text-slate-500 font-bold">Skor Tertinggi</p>
           <p className="font-fun text-2xl font-black text-slate-800 tabular-nums">
             {stats.highestScore}
           </p>
         </div>
 
-        <div className="p-4 bg-orange-50/70 border border-orange-200 rounded-2xl flex flex-col items-center text-center">
+        <div className="p-4 bg-orange-50/80 border-2 border-orange-200 rounded-2xl flex flex-col items-center text-center">
           <Flame className="w-6 h-6 text-orange-500 mb-1" />
-          <p className="text-xs text-slate-500 font-semibold">Kombo Terpanjang</p>
+          <p className="text-xs text-slate-500 font-bold">Kombo Terpanjang</p>
           <p className="font-fun text-2xl font-black text-slate-800 tabular-nums">
-            {stats.highestStreak}x
+            {stats.highestStreak}×
           </p>
         </div>
 
-        <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl flex flex-col items-center text-center">
-          <CheckCircle2 className="w-6 h-6 text-emerald-600 mb-1" />
-          <p className="text-xs text-slate-500 font-semibold">Soal Terjawab Benar</p>
+        <div className="p-4 bg-emerald-50/80 border-2 border-emerald-200 rounded-2xl flex flex-col items-center text-center">
+          <CheckCircle2 className="w-6 h-6 text-[#58CC02] mb-1" />
+          <p className="text-xs text-slate-500 font-bold">Soal Benar</p>
           <p className="font-fun text-2xl font-black text-slate-800 tabular-nums">
             {stats.totalCorrect}
           </p>
         </div>
 
-        <div className="p-4 bg-sky-50/70 border border-sky-200 rounded-2xl flex flex-col items-center text-center">
-          <Award className="w-6 h-6 text-sky-600 mb-1" />
-          <p className="text-xs text-slate-500 font-semibold">Tingkat Akurasi</p>
+        <div className="p-4 bg-sky-50/80 border-2 border-sky-200 rounded-2xl flex flex-col items-center text-center">
+          <Award className="w-6 h-6 text-[#1CB0F6] mb-1" />
+          <p className="text-xs text-slate-500 font-bold">Akurasi</p>
           <p className="font-fun text-2xl font-black text-slate-800 tabular-nums">
             {accuracy}%
           </p>
@@ -153,24 +155,24 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({ stats, onUpdateStats }) 
       </div>
 
       {/* Lifetime Learning Summary Card */}
-      <div className="p-4 bg-slate-50 border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 print:hidden">
+      <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#1CB0F6] text-white flex items-center justify-center shrink-0">
             <Target className="w-5 h-5" />
           </div>
           <div>
             <h4 className="font-fun text-sm sm:text-base font-black text-slate-800">
-              Ringkasan Perjalanan Belajar
+              Ringkasan Belajar
             </h4>
-            <p className="text-xs text-slate-500">
-              Telah menyelesaikan <strong className="text-slate-800">{stats.totalGames} sesi kuis</strong> ({stats.totalQuestions} total soal dikerjakan)
+            <p className="text-xs text-slate-500 font-semibold">
+              {stats.totalGames} sesi kuis · {stats.totalQuestions} soal dikerjakan
             </p>
           </div>
         </div>
-        <div className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl flex items-center gap-2 self-stretch sm:self-auto justify-between sm:justify-start">
-          <span className="text-xs font-semibold text-slate-500">Akumulasi Poin:</span>
-          <span className="font-fun text-base font-black text-indigo-700 tabular-nums">
-            {(stats.totalScore || 0).toLocaleString('id-ID')} Poin
+        <div className="px-3.5 py-2 bg-white border-2 border-slate-200 rounded-xl flex items-center gap-2 self-stretch sm:self-auto justify-between sm:justify-start">
+          <span className="text-xs font-bold text-slate-500">Total Poin</span>
+          <span className="font-fun text-base font-black text-[#1CB0F6] tabular-nums">
+            {(stats.totalScore || 0).toLocaleString('id-ID')}
           </span>
         </div>
       </div>
