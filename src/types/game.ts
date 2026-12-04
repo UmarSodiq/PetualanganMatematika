@@ -1,0 +1,210 @@
+export type DifficultyLevel = 'kelas1_2' | 'kelas3_4' | 'kelas5_6';
+
+export type MathOperation =
+  | 'campur'
+  | 'tambah'
+  | 'kurang'
+  | 'kali'
+  | 'bagi'
+  | 'uang'
+  | 'pecahan'
+  | 'waktu';
+
+export type AdaptiveTier = 1 | 2 | 3;
+
+export type RupiahDenom = 1000 | 2000 | 5000 | 10000 | 20000 | 50000 | 100000;
+
+export type ContextualVisualData =
+  | {
+      kind: 'rupiah';
+      banknotes: { denom: RupiahDenom; count: number }[];
+      itemLabel?: string;
+      itemPrice?: number;
+      mode?: 'total' | 'change' | 'exchange';
+    }
+  | {
+      kind: 'fraction';
+      shape: 'pizza' | 'chocolate';
+      numerator: number;
+      denominator: number;
+      secondNumerator?: number;
+      operator?: '+' | '-';
+    }
+  | {
+      kind: 'clock';
+      hour: number;
+      minute: number;
+      deltaMinutes?: number;
+      activityLabel?: string;
+    };
+
+export type QuizMode = 'standard' | 'time_attack';
+
+export type MascotId = 'kiko' | 'robi' | 'bubu' | 'draco' | 'luna' | 'leo' | 'astra';
+
+export type MascotMood = 'idle' | 'thinking' | 'happy' | 'celebrating' | 'encouraging';
+
+export interface Question {
+  id: string;
+  text: string;
+  num1: number;
+  operator: '+' | '-' | '×' | '÷';
+  num2: number;
+  answer: number;
+  options: number[];
+  hint: string;
+  explanation: string;
+  storyContext?: string;
+  visualCounterType?: 'apples' | 'stars' | 'balloons' | 'candies';
+  adaptiveTier?: AdaptiveTier;
+  optionLabels?: Record<number, string>;
+  contextualVisual?: ContextualVisualData;
+}
+
+export interface Badge {
+  id: string;
+  title: string;
+  description: string;
+  iconName: string;
+  color: string;
+  category: 'pemula' | 'streak' | 'skor' | 'operasi' | 'semangat' | 'boss';
+}
+
+export interface BossBattleConfig {
+  stageId: string;
+  islandId: string;
+  islandName: string;
+  bossName: string;
+  bossTitle: string;
+  bossSubtitle: string;
+  badgeId: string;
+  badgeTitle: string;
+  maxHp: number;
+  timeLimitPerQuestionSec: number;
+  themeColor: string;
+  bgGradient: string;
+  borderColor: string;
+  introQuote: string;
+  defeatQuote: string;
+}
+
+export interface BossQuestion {
+  id: string;
+  text: string;
+  answer: number;
+  options: number[];
+  explanation: string;
+  hint: string;
+  stepGuide?: string;
+}
+
+export interface DailyQuestProgress {
+  date: string; // YYYY-MM-DD
+  quizzesCompleted: number; // target: 3
+  correctAnswers: number; // target: 15
+  claimed: boolean;
+  rewardStars: number;
+}
+
+export interface PlayerStats {
+  playerName: string;
+  selectedMascot: MascotId;
+  totalGames: number;
+  totalCorrect: number;
+  totalQuestions: number;
+  totalScore: number; // accumulated lifetime points
+  highestScore: number;
+  highestStreak: number;
+  totalStars: number;
+  starsAvailable: number; // for wardrobe store purchases
+  unlockedBadgeIds: string[];
+  playedLevels: DifficultyLevel[];
+  playedMascots?: MascotId[];
+  adventureProgress: Record<string, number>; // stageId -> stars (1-3)
+  ownedMascotIds?: MascotId[];
+  ownedAccessoryIds: string[];
+  equippedAccessories: {
+    hat?: string;
+    glasses?: string;
+    necklace?: string;
+  };
+  dailyQuest?: DailyQuestProgress;
+  lastPlayedAt: string;
+}
+
+export interface AdventureStage {
+  id: string;
+  islandId: 'island_1' | 'island_2' | 'island_3' | 'island_4';
+  islandName: string;
+  title: string;
+  subtitle: string;
+  difficulty: DifficultyLevel;
+  operation: MathOperation;
+  requiredPrevStageId?: string;
+  questionCount: number;
+  rewardStars: number;
+}
+
+export interface MascotAccessory {
+  id: string;
+  name: string;
+  category: 'hat' | 'glasses' | 'necklace';
+  costStars: number;
+  description: string;
+  rarity?: 'biasa' | 'langka' | 'epik' | 'legendaris';
+}
+
+export type PuzzleType = 'balance' | 'sequence' | 'pyramid';
+
+export interface BalancePuzzle {
+  id: string;
+  leftValues: number[]; // e.g. [14, 6] -> sum 20
+  rightKnown: number[]; // e.g. [12]
+  missingValue: number; // 8
+  options: number[];
+  hint: string;
+}
+
+export interface SequencePuzzle {
+  id: string;
+  sequence: (number | null)[]; // e.g. [3, 6, null, 12, 15]
+  missingIndex: number;
+  answer: number;
+  ruleExplanation: string;
+  options: number[];
+}
+
+export interface PyramidPuzzle {
+  id: string;
+  // Tier 1: bottom 3 numbers [a, b, c]
+  // Tier 2: middle 2 numbers [a+b, b+c]
+  // Tier 3: top 1 number [(a+b) + (b+c)]
+  bottom: [number, number, number];
+  middle: [number, number];
+  top: number;
+  hiddenPosition: 'top' | 'mid_left' | 'mid_right' | 'bot_mid';
+  missingAnswer: number;
+  options: number[];
+  hint: string;
+}
+
+export interface QuizHistoryItem {
+  question: Question;
+  userAnswer: number;
+  isCorrect: boolean;
+  timeSpentMs: number;
+}
+
+export interface QuizResult {
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  stars: 1 | 2 | 3;
+  maxStreak: number;
+  timeSeconds: number;
+  difficulty: DifficultyLevel;
+  operation: MathOperation;
+  isTimeAttack?: boolean;
+  history: QuizHistoryItem[];
+  newlyUnlockedBadges: Badge[];
+}

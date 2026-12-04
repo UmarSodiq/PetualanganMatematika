@@ -1,0 +1,497 @@
+import React, { useState } from 'react';
+import { Banknote, Tag, ZoomIn, X, Clock, PieChart, ExternalLink } from 'lucide-react';
+import { ContextualVisualData, RupiahDenom } from '../types/game';
+
+interface ContextualMathVisualProps {
+  visual: ContextualVisualData;
+}
+
+const rupiahAsset = (filename: string) => `${import.meta.env.BASE_URL}rupiah/${filename}`;
+
+const RUPIAH_METADATA: Record<
+  RupiahDenom,
+  {
+    label: string;
+    hero: string;
+    imagePath: string;
+    accentBg: string;
+    accentBorder: string;
+    accentText: string;
+  }
+> = {
+  1000: {
+    label: 'Rp1.000',
+    hero: 'Tjut Meutia · TE 2022',
+    imagePath: rupiahAsset('rp-1000.jpg'),
+    accentBg: 'bg-lime-50',
+    accentBorder: 'border-lime-300',
+    accentText: 'text-lime-900',
+  },
+  2000: {
+    label: 'Rp2.000',
+    hero: 'M. Hoesni Thamrin · TE 2022',
+    imagePath: rupiahAsset('rp-2000.jpg'),
+    accentBg: 'bg-slate-100',
+    accentBorder: 'border-slate-300',
+    accentText: 'text-slate-800',
+  },
+  5000: {
+    label: 'Rp5.000',
+    hero: 'Dr. K.H. Idham Chalid · TE 2022',
+    imagePath: rupiahAsset('rp-5000.jpg'),
+    accentBg: 'bg-amber-50',
+    accentBorder: 'border-amber-300',
+    accentText: 'text-amber-900',
+  },
+  10000: {
+    label: 'Rp10.000',
+    hero: 'Frans Kaisiepo · TE 2022',
+    imagePath: rupiahAsset('rp-10000.jpg'),
+    accentBg: 'bg-purple-50',
+    accentBorder: 'border-purple-300',
+    accentText: 'text-purple-900',
+  },
+  20000: {
+    label: 'Rp20.000',
+    hero: 'Dr. G.S.S.J. Ratulangi · TE 2022',
+    imagePath: rupiahAsset('rp-20000.jpg'),
+    accentBg: 'bg-emerald-50',
+    accentBorder: 'border-emerald-300',
+    accentText: 'text-emerald-900',
+  },
+  50000: {
+    label: 'Rp50.000',
+    hero: 'Ir. H. Djuanda · TE 2022',
+    imagePath: rupiahAsset('rp-50000.jpg'),
+    accentBg: 'bg-sky-50',
+    accentBorder: 'border-sky-300',
+    accentText: 'text-sky-900',
+  },
+  100000: {
+    label: 'Rp100.000',
+    hero: 'Soekarno & M. Hatta · TE 2022',
+    imagePath: rupiahAsset('rp-100000.jpg'),
+    accentBg: 'bg-rose-50',
+    accentBorder: 'border-rose-300',
+    accentText: 'text-rose-900',
+  },
+};
+
+export function formatRupiah(amount: number): string {
+  return `Rp${amount.toLocaleString('id-ID')}`;
+}
+
+function renderPizzaCircle(numerator: number, denominator: number, colorFill: string = '#F59E0B') {
+  const cx = 70;
+  const cy = 70;
+  const r = 56;
+
+  if (denominator <= 1) {
+    return (
+      <svg viewBox="0 0 140 140" className="w-28 h-28 sm:w-32 sm:h-32">
+        <circle cx={cx} cy={cy} r={r} fill={numerator >= 1 ? colorFill : '#F1F5F9'} stroke="#334155" strokeWidth="3" />
+      </svg>
+    );
+  }
+
+  const slices = [];
+  for (let i = 0; i < denominator; i++) {
+    const startAngle = (i * 2 * Math.PI) / denominator - Math.PI / 2;
+    const endAngle = ((i + 1) * 2 * Math.PI) / denominator - Math.PI / 2;
+    const x1 = cx + r * Math.cos(startAngle);
+    const y1 = cy + r * Math.sin(startAngle);
+    const x2 = cx + r * Math.cos(endAngle);
+    const y2 = cy + r * Math.sin(endAngle);
+    const largeArcFlag = 2 * Math.PI / denominator > Math.PI ? 1 : 0;
+
+    const d = [
+      `M ${cx} ${cy}`,
+      `L ${x1} ${y1}`,
+      `A ${r} ${r} 0 ${largeArcFlag} 1 ${x2} ${y2}`,
+      'Z',
+    ].join(' ');
+
+    const isFilled = i < numerator;
+    slices.push(
+      <path
+        key={i}
+        d={d}
+        fill={isFilled ? colorFill : '#F1F5F9'}
+        stroke="#334155"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 140 140" className="w-28 h-28 sm:w-32 sm:h-32 drop-shadow-2xs">
+      <circle cx={cx} cy={cy} r={r + 4} fill="#FEF3C7" stroke="#D97706" strokeWidth="2" />
+      {slices}
+    </svg>
+  );
+}
+
+function renderChocolateBar(numerator: number, denominator: number, colorFill: string = '#8B5CF6') {
+  const cols = denominator <= 5 ? denominator : Math.ceil(denominator / 2);
+  const rows = denominator <= 5 ? 1 : 2;
+  const cellW = Math.floor(180 / cols);
+  const cellH = rows === 1 ? 52 : 34;
+  const totalW = cols * cellW;
+  const totalH = rows * cellH;
+
+  return (
+    <svg
+      viewBox={`0 0 ${totalW + 16} ${totalH + 16}`}
+      className="w-44 sm:w-52 h-auto drop-shadow-2xs"
+    >
+      <rect
+        x="4"
+        y="4"
+        width={totalW + 8}
+        height={totalH + 8}
+        rx="10"
+        fill="#E2E8F0"
+        stroke="#475569"
+        strokeWidth="2.5"
+      />
+      {Array.from({ length: denominator }).map((_, idx) => {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const x = 8 + c * cellW;
+        const y = 8 + r * cellH;
+        const isFilled = idx < numerator;
+        return (
+          <rect
+            key={idx}
+            x={x + 2}
+            y={y + 2}
+            width={cellW - 4}
+            height={cellH - 4}
+            rx="5"
+            fill={isFilled ? colorFill : '#FFFFFF'}
+            stroke="#334155"
+            strokeWidth="2"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+export const ContextualMathVisual: React.FC<ContextualMathVisualProps> = ({ visual }) => {
+  const [zoomedDenom, setZoomedDenom] = useState<RupiahDenom | null>(null);
+
+  if (visual.kind === 'rupiah') {
+    return (
+      <div className="my-2.5 p-3.5 sm:p-4 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/60 border border-emerald-200/90 rounded-2xl shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <Banknote className="w-4 h-4" />
+            </div>
+            <span className="text-xs sm:text-sm font-black text-slate-800">
+              Ilustrasi Pecahan Uang Rupiah (Spesimen BI TE 2022)
+            </span>
+          </div>
+          <span className="text-[10px] font-semibold text-slate-500">
+            Ketuk gambar uang untuk memperbesar
+          </span>
+        </div>
+
+        {/* Shopping item price tag if applicable */}
+        {visual.itemLabel && typeof visual.itemPrice === 'number' && (
+          <div className="mb-3 p-2.5 sm:p-3 bg-amber-50/90 border border-amber-200 rounded-xl flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Tag className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="text-xs font-bold text-slate-700">
+                Harga {visual.itemLabel}:
+              </span>
+            </div>
+            <span className="font-fun text-sm sm:text-base font-black text-amber-900 bg-white px-2.5 py-0.5 rounded-lg border border-amber-300">
+              {formatRupiah(visual.itemPrice)}
+            </span>
+          </div>
+        )}
+
+        {/* Banknotes Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {visual.banknotes.map((entry, idx) => {
+            const meta = RUPIAH_METADATA[entry.denom];
+            return (
+              <div
+                key={`${entry.denom}_${idx}`}
+                onClick={() => setZoomedDenom(entry.denom)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') setZoomedDenom(entry.denom);
+                }}
+                className={`group cursor-pointer rounded-2xl p-2.5 border ${meta.accentBorder} ${meta.accentBg} hover:shadow-md transition-all flex flex-col justify-between`}
+              >
+                <div className="relative flex items-center justify-center py-1">
+                  {/* Stacked banknote effect when count > 1 */}
+                  {entry.count > 1 && (
+                    <div
+                      className="absolute inset-x-3 top-2.5 bottom-0 rounded-lg bg-white/80 border border-slate-300 translate-x-1.5 translate-y-1.5 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div className="relative rounded-lg overflow-hidden border border-slate-300/90 shadow-xs bg-white w-full max-w-[230px] aspect-[2.15/1]">
+                    <img
+                      src={meta.imagePath}
+                      alt={`Uang Spesimen ${meta.label} Bank Indonesia`}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                      loading="eager"
+                    />
+                    <div className="absolute bottom-1 right-1 bg-slate-900/75 text-white p-1 rounded-md opacity-80 group-hover:opacity-100 transition-opacity">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2 pt-1.5 border-t border-black/5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className={`font-fun text-sm font-black leading-none ${meta.accentText}`}>
+                      {meta.label}
+                    </p>
+                    <p className="text-[10px] text-slate-600 font-medium truncate mt-0.5">
+                      {meta.hero}
+                    </p>
+                  </div>
+                  <span className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-fun text-xs font-black text-slate-900 shadow-2xs">
+                    {entry.count} Lembar
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Attribution to Bank Indonesia */}
+        <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between text-[10px] text-slate-500">
+          <span>Sumber Gambar: Spesimen Resmi Uang Rupiah Kertas TE 2022 — Bank Indonesia</span>
+          <a
+            href="https://www.bi.go.id/id/rupiah/gambar-uang/Default.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+          >
+            <span>bi.go.id</span>
+            <ExternalLink className="w-2.5 h-2.5" />
+          </a>
+        </div>
+
+        {/* Zoom Lightbox Modal for Specimen Banknote */}
+        {zoomedDenom && (
+          <div
+            onClick={() => setZoomedDenom(null)}
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-star-pop"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-5 border-2 border-emerald-300 shadow-2xl"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h4 className="font-fun text-lg font-black text-slate-900">
+                    Spesimen {RUPIAH_METADATA[zoomedDenom].label}
+                  </h4>
+                  <p className="text-xs text-slate-500 font-semibold">
+                    {RUPIAH_METADATA[zoomedDenom].hero} · Bank Indonesia
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setZoomedDenom(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer"
+                  aria-label="Tutup"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
+                <img
+                  src={RUPIAH_METADATA[zoomedDenom].imagePath}
+                  alt={`Spesimen ${RUPIAH_METADATA[zoomedDenom].label}`}
+                  className="w-full h-auto object-contain"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (visual.kind === 'fraction') {
+    const hasSecond = typeof visual.secondNumerator === 'number' && visual.operator;
+    return (
+      <div className="my-2.5 p-3.5 sm:p-4 bg-gradient-to-br from-amber-50/70 via-white to-indigo-50/50 border border-amber-200/90 rounded-2xl shadow-2xs">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+              <PieChart className="w-4 h-4" />
+            </div>
+            <span className="text-xs sm:text-sm font-black text-slate-800">
+              Visualisasi Pecahan ({visual.shape === 'pizza' ? 'Potongan Lingkaran' : 'Petak Cokelat'})
+            </span>
+          </div>
+          <span className="text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2.5 py-0.5 rounded-full">
+            Penyebut: {visual.denominator} Bagian Sama Besar
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 py-2">
+          <div className="flex flex-col items-center gap-1.5">
+            {visual.shape === 'pizza'
+              ? renderPizzaCircle(visual.numerator, visual.denominator, '#F59E0B')
+              : renderChocolateBar(visual.numerator, visual.denominator, '#6366F1')}
+            <span className="text-xs font-fun font-black text-slate-700 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">
+              {visual.numerator}/{visual.denominator} Bagian Berwarna
+            </span>
+          </div>
+
+          {hasSecond && (
+            <>
+              <span className="font-fun text-3xl font-black text-indigo-600">
+                {visual.operator}
+              </span>
+              <div className="flex flex-col items-center gap-1.5">
+                {visual.shape === 'pizza'
+                  ? renderPizzaCircle(visual.secondNumerator!, visual.denominator, '#10B981')
+                  : renderChocolateBar(visual.secondNumerator!, visual.denominator, '#EC4899')}
+                <span className="text-xs font-fun font-black text-slate-700 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200">
+                  {visual.secondNumerator}/{visual.denominator} Bagian Berwarna
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // visual.kind === 'clock'
+  const hourAngle = ((visual.hour % 12) + visual.minute / 60) * 30;
+  const minuteAngle = visual.minute * 6;
+
+  return (
+    <div className="my-2.5 p-3.5 sm:p-4 bg-gradient-to-br from-sky-50/70 via-white to-indigo-50/50 border border-sky-200/90 rounded-2xl shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
+            <Clock className="w-4 h-4" />
+          </div>
+          <span className="text-xs sm:text-sm font-black text-slate-800">
+            Jam Dinding Analog Sekolah
+          </span>
+        </div>
+        {visual.activityLabel && (
+          <span className="text-[11px] font-bold text-sky-800 bg-sky-100/80 px-2.5 py-0.5 rounded-full">
+            {visual.activityLabel}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-center justify-center gap-5 py-1">
+        {/* Analog Clock SVG */}
+        <svg viewBox="0 0 180 180" className="w-36 h-36 sm:w-40 sm:h-40 drop-shadow-xs shrink-0">
+          {/* Outer rim */}
+          <circle cx="90" cy="90" r="82" fill="#FFFFFF" stroke="#1E293B" strokeWidth="5" />
+          <circle cx="90" cy="90" r="76" fill="none" stroke="#E2E8F0" strokeWidth="2" />
+
+          {/* Minute & Hour tick marks */}
+          {Array.from({ length: 60 }).map((_, i) => {
+            const angle = (i * 6 * Math.PI) / 180;
+            const isHourTick = i % 5 === 0;
+            const rOuter = 74;
+            const rInner = isHourTick ? 66 : 70;
+            return (
+              <line
+                key={i}
+                x1={90 + rInner * Math.sin(angle)}
+                y1={90 - rInner * Math.cos(angle)}
+                x2={90 + rOuter * Math.sin(angle)}
+                y2={90 - rOuter * Math.cos(angle)}
+                stroke={isHourTick ? '#334155' : '#CBD5E1'}
+                strokeWidth={isHourTick ? '2.5' : '1.2'}
+                strokeLinecap="round"
+              />
+            );
+          })}
+
+          {/* Numbers 1 - 12 */}
+          {Array.from({ length: 12 }).map((_, i) => {
+            const num = i + 1;
+            const angle = (num * 30 * Math.PI) / 180;
+            const rNum = 54;
+            const x = 90 + rNum * Math.sin(angle);
+            const y = 90 - rNum * Math.cos(angle);
+            return (
+              <text
+                key={num}
+                x={x}
+                y={y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="font-fun font-black fill-slate-800 text-[13px]"
+              >
+                {num}
+              </text>
+            );
+          })}
+
+          {/* Hour Hand (Jarum Pendek - Indigo) */}
+          <g transform={`rotate(${hourAngle} 90 90)`}>
+            <line
+              x1="90"
+              y1="96"
+              x2="90"
+              y2="52"
+              stroke="#4F46E5"
+              strokeWidth="5.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* Minute Hand (Jarum Panjang - Rose) */}
+          <g transform={`rotate(${minuteAngle} 90 90)`}>
+            <line
+              x1="90"
+              y1="98"
+              x2="90"
+              y2="34"
+              stroke="#E11D48"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* Center Pin */}
+          <circle cx="90" cy="90" r="5" fill="#1E293B" />
+          <circle cx="90" cy="90" r="2" fill="#F8FAFC" />
+        </svg>
+
+        {/* Clock Legend & Delta Info */}
+        <div className="flex flex-col gap-2 text-xs">
+          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+            <span className="w-3 h-3 rounded-full bg-indigo-600 shrink-0" />
+            <span className="font-bold text-slate-700">Jarum Pendek = Jam</span>
+          </div>
+          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+            <span className="w-3 h-3 rounded-full bg-rose-600 shrink-0" />
+            <span className="font-bold text-slate-700">Jarum Panjang = Menit</span>
+          </div>
+          {typeof visual.deltaMinutes === 'number' && visual.deltaMinutes !== 0 && (
+            <div className="px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 font-fun font-black text-amber-950 text-center">
+              {visual.deltaMinutes > 0
+                ? `+ ${visual.deltaMinutes} Menit Kemudian`
+                : `${visual.deltaMinutes} Menit Sebelumnya`}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

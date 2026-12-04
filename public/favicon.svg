@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="starGrad" x1="22" y1="14" x2="46" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#bg)" />
+  <rect x="7" y="7" width="50" height="50" rx="13" stroke="#A5B4FC" stroke-opacity="0.45" stroke-width="2" />
+  <path
+    d="M32 13L36.9 23.6L48.5 25.1L40 33.1L42.2 44.6L32 39L21.8 44.6L24 33.1L15.5 25.1L27.1 23.6L32 13Z"
+    fill="url(#starGrad)"
+    stroke="#FFFBEB"
+    stroke-width="2"
+    stroke-linejoin="round"
+  />
+  <circle cx="49" cy="17" r="7" fill="#10B981" stroke="#ECFDF5" stroke-width="2" />
+  <path d="M49 13.8V20.2M45.8 17H52.2" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
+</svg>
