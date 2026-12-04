@@ -21,6 +21,7 @@ import {
   TeacherAssignment,
 } from './types/game';
 import { generateAdaptiveQuestion, generateQuizSet } from './utils/mathGenerator';
+import { convertCustomQuestionsToQuiz } from './utils/customQuestionAdapter';
 import { getInitialStats, recordQuizCompletion, savePlayerStats, claimDailyQuestReward, recordLessonCompletion } from './utils/storage';
 import { sound } from './utils/sound';
 import { TopNav, AppNavTab } from './components/TopNav';
@@ -391,6 +392,17 @@ export default function App() {
     }
   };
 
+  const buildAssignmentQuestions = (assignment: TeacherAssignment): Question[] => {
+    const customList = assignment.customQuestions || [];
+    const customQs = convertCustomQuestionsToQuiz(customList, assignment.teacherName);
+    const remainingCount = Math.max(0, assignment.questionCount - customQs.length);
+    const autoQs =
+      remainingCount > 0
+        ? generateQuizSet(assignment.difficulty, assignment.operation, remainingCount, 2)
+        : [];
+    return [...customQs, ...autoQs];
+  };
+
   const handleStartStudentAssignment = (studentName: string, studentClass: string) => {
     if (!loadedAssignment) return;
     const updatedStats: PlayerStats = { ...stats, playerName: studentName };
@@ -406,13 +418,25 @@ export default function App() {
     setPendingAssignmentCode(null);
     setActiveAdventureStageId(null);
 
-    handleStartQuiz(
-      loadedAssignment.difficulty,
-      loadedAssignment.operation,
-      loadedAssignment.questionCount,
-      loadedAssignment.isTimeAttack,
-      false
+    const assignmentQuestions = buildAssignmentQuestions(loadedAssignment);
+    setQuestions(assignmentQuestions);
+    setCurrentIndex(0);
+    setScore(0);
+    setStreak(0);
+    setMaxStreak(0);
+    setQuizHistory([]);
+    setQuizDifficulty(loadedAssignment.difficulty);
+    setQuizOperation(loadedAssignment.operation);
+    setIsTimeAttack(
+      (loadedAssignment.customQuestions?.length || 0) > 0 ? false : loadedAssignment.isTimeAttack
     );
+    setIsAdaptiveMode(false);
+    setAdaptiveTier(2);
+    setConsecutiveWrong(0);
+    setAdaptiveChange(null);
+    setQuizStartTime(Date.now());
+    setGameState('PLAYING');
+    setActiveTab('kuis');
   };
 
   const handleCancelPendingAssignment = () => {
@@ -484,12 +508,34 @@ export default function App() {
 
   const handlePlayAgain = () => {
     setAssignmentSubmitState('idle');
+    if (activeAssignmentSession) {
+      const assignmentQs = buildAssignmentQuestions(activeAssignmentSession.assignment);
+      setQuestions(assignmentQs);
+      setCurrentIndex(0);
+      setScore(0);
+      setStreak(0);
+      setMaxStreak(0);
+      setQuizHistory([]);
+      setIsTimeAttack(
+        (activeAssignmentSession.assignment.customQuestions?.length || 0) > 0
+          ? false
+          : activeAssignmentSession.assignment.isTimeAttack
+      );
+      setIsAdaptiveMode(false);
+      setAdaptiveTier(2);
+      setConsecutiveWrong(0);
+      setAdaptiveChange(null);
+      setQuizStartTime(Date.now());
+      setGameState('PLAYING');
+      setActiveTab('kuis');
+      return;
+    }
     handleStartQuiz(
       quizDifficulty,
       quizOperation,
       questions.length || 10,
       isTimeAttack,
-      activeAssignmentSession ? false : isAdaptiveMode
+      isAdaptiveMode
     );
   };
 

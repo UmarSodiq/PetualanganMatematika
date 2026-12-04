@@ -317,6 +317,15 @@ export interface QuizResult {
   newlyUnlockedBadges: Badge[];
 }
 
+export interface TeacherCustomQuestion {
+  id: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  hint?: string;
+  explanation?: string;
+}
+
 export interface TeacherAssignment {
   code: string;
   title: string;
@@ -325,6 +334,7 @@ export interface TeacherAssignment {
   operation: MathOperation;
   questionCount: number;
   isTimeAttack: boolean;
+  customQuestions?: TeacherCustomQuestion[];
   createdAt: string;
   submissionCount?: number;
   avgAccuracy?: number;

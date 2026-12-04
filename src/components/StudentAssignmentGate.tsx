@@ -138,7 +138,11 @@ export const StudentAssignmentGate: React.FC<StudentAssignmentGateProps> = ({
         <div className="p-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 text-center">
           <p className="text-[10px] font-bold text-slate-400 uppercase">Materi</p>
           <p className="font-fun text-xs sm:text-sm font-black text-slate-800 mt-0.5 truncate">
-            {TOPIC_LABEL[assignment.operation] || assignment.operation}
+            {(assignment.customQuestions?.length || 0) > 0
+              ? assignment.customQuestions!.length >= assignment.questionCount
+                ? 'Soal Khusus Guru'
+                : 'Custom + Otomatis'
+              : TOPIC_LABEL[assignment.operation] || assignment.operation}
           </p>
         </div>
         <div className="p-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 text-center">

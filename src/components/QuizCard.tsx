@@ -415,10 +415,10 @@ export const QuizCard: React.FC<QuizCardProps> = ({
         >
           <span
             className={`font-fun font-black text-slate-900 tabular-nums select-none ${
-              isVisualFirst
-                ? 'text-lg sm:text-2xl tracking-normal leading-snug'
-                : question.text.length > 16
-                ? 'text-2xl sm:text-3xl tracking-normal'
+              question.text.length > 55
+                ? 'text-base sm:text-xl tracking-normal leading-relaxed'
+                : isVisualFirst || question.text.length > 16
+                ? 'text-xl sm:text-3xl tracking-normal leading-snug'
                 : 'text-4xl sm:text-6xl tracking-wide'
             }`}
           >
@@ -499,9 +499,11 @@ export const QuizCard: React.FC<QuizCardProps> = ({
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(option)}
-                className={`relative min-h-[64px] sm:min-h-[76px] py-3.5 px-4 rounded-2xl font-fun ${
+                className={`relative min-h-[64px] sm:min-h-[76px] py-3.5 pl-9 pr-3 rounded-2xl font-fun ${
                   question.optionLabels
-                    ? displayLabel.length > 10
+                    ? displayLabel.length > 24
+                      ? 'text-xs sm:text-sm leading-snug'
+                      : displayLabel.length > 10
                       ? 'text-base sm:text-xl leading-tight'
                       : 'text-lg sm:text-2xl'
                     : 'text-2xl sm:text-3xl'

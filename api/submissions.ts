@@ -2,8 +2,8 @@ import { metric } from '@vercel/functions';
 import {
   DatabaseNotConfiguredError,
   ensureSchema,
-  hashTeacherPin,
   jsonResponse,
+  verifyTeacherPin,
 } from './_lib/db.js';
 
 export async function GET(request: Request): Promise<Response> {
@@ -12,24 +12,28 @@ export async function GET(request: Request): Promise<Response> {
   const code = url.searchParams.get('code')?.trim().toUpperCase();
   const teacherPin = request.headers.get('x-teacher-pin')?.trim();
 
-  if (!code || !teacherPin || teacherPin.length < 4) {
-    return jsonResponse({ error: 'AUTH_REQUIRED', message: 'Kode tugas dan PIN Guru diperlukan.' }, 401);
+  if (!code) {
+    return jsonResponse({ error: 'VALIDATION_ERROR', message: 'Kode tugas diperlukan.' }, 400);
   }
 
   try {
     const sql = await ensureSchema();
-    const pinHash = hashTeacherPin(teacherPin);
+    const auth = await verifyTeacherPin(sql, teacherPin);
+    if (!auth.ok) {
+      metric('teacher.dashboard_viewed', 1, { outcome: auth.error });
+      return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
+    }
 
     const assignments = (await sql`
-      SELECT code, title, teacher_name, difficulty, operation, question_count, is_time_attack, created_at
+      SELECT code, title, teacher_name, difficulty, operation, question_count, is_time_attack, custom_questions, created_at
       FROM teacher_assignments
-      WHERE code = ${code} AND teacher_pin_hash = ${pinHash}
+      WHERE code = ${code}
       LIMIT 1
     `) as Record<string, unknown>[];
 
     if (assignments.length === 0) {
-      metric('teacher.dashboard_viewed', 1, { outcome: 'unauthorized' });
-      return jsonResponse({ error: 'FORBIDDEN', message: 'PIN Guru tidak cocok atau tugas tidak ditemukan.' }, 403);
+      metric('teacher.dashboard_viewed', 1, { outcome: 'not_found' });
+      return jsonResponse({ error: 'NOT_FOUND', message: 'Tugas tidak ditemukan.' }, 404);
     }
 
     const rows = (await sql`
@@ -89,6 +93,7 @@ export async function GET(request: Request): Promise<Response> {
         operation: String(a.operation),
         questionCount: Number(a.question_count),
         isTimeAttack: Boolean(a.is_time_attack),
+        customQuestions: Array.isArray(a.custom_questions) ? a.custom_questions : [],
         createdAt: String(a.created_at),
       },
       summary: {

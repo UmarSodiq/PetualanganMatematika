@@ -17,17 +17,26 @@ import {
   Database,
   AlertTriangle,
   ArrowLeft,
+  KeyRound,
+  ShieldCheck,
+  Eye,
+  FileText,
 } from 'lucide-react';
 import {
   AssignmentSubmission,
   DifficultyLevel,
   MathOperation,
   TeacherAssignment,
+  TeacherCustomQuestion,
 } from '../types/game';
 import { sound } from '../utils/sound';
+import { CustomQuestionEditor } from './CustomQuestionEditor';
 
 const PIN_SESSION_KEY = 'math_kids_teacher_pin_v1';
 const TEACHER_NAME_KEY = 'math_kids_teacher_name_v1';
+
+type AuthGateStatus = 'loading' | 'db_unconfigured' | 'needs_setup' | 'locked';
+type QuestionSourceMode = 'auto' | 'custom' | 'mixed';
 
 const GRADE_OPTIONS: { id: DifficultyLevel; label: string }[] = [
   { id: 'kelas1', label: 'Kelas 1 SD (Fase A)' },
@@ -68,11 +77,27 @@ interface TeacherDashboardProps {
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onBackToStudentMode,
 }) => {
-  const [teacherPin, setTeacherPin] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return sessionStorage.getItem(PIN_SESSION_KEY) || '';
-  });
+  const [authStatus, setAuthStatus] = useState<AuthGateStatus>('loading');
+  const [lockedByEnv, setLockedByEnv] = useState<boolean>(false);
+  const [teacherPin, setTeacherPin] = useState<string>('');
+  const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
+
+  // Login & Setup form fields
   const [pinInput, setPinInput] = useState<string>('');
+  const [setupName, setSetupName] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return localStorage.getItem(TEACHER_NAME_KEY) || '';
+  });
+  const [setupConfirmPin, setSetupConfirmPin] = useState<string>('');
+
+  // Change PIN modal/panel inside dashboard
+  const [showChangePinPanel, setShowChangePinPanel] = useState<boolean>(false);
+  const [oldPinInput, setOldPinInput] = useState<string>('');
+  const [newPinInput, setNewPinInput] = useState<string>('');
+  const [confirmNewPinInput, setConfirmNewPinInput] = useState<string>('');
+  const [changePinMsg, setChangePinMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [changingPin, setChangingPin] = useState<boolean>(false);
+
   const [activeView, setActiveView] = useState<'list' | 'create'>('list');
 
   // Create form state
@@ -82,7 +107,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     return localStorage.getItem(TEACHER_NAME_KEY) || '';
   });
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('kelas4');
-  const [operation, setOperation] = useState<MathOperation>('geometri');
+  const [operation, setOperation] = useState<MathOperation>('campur');
+  const [questionSource, setQuestionSource] = useState<QuestionSourceMode>('auto');
+  const [customQuestions, setCustomQuestions] = useState<TeacherCustomQuestion[]>([]);
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [isTimeAttack, setIsTimeAttack] = useState<boolean>(false);
   const [creating, setCreating] = useState<boolean>(false);
@@ -95,11 +122,73 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
   const [summary, setSummary] = useState({ totalSubmissions: 0, avgAccuracy: 0, highestScore: 0 });
   const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
+  const [showCustomPreview, setShowCustomPreview] = useState<boolean>(false);
 
   // Status & errors
   const [dbUnconfigured, setDbUnconfigured] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  // Initial server-side auth check & cached session verification
+  useEffect(() => {
+    let cancelled = false;
+
+    const initAuth = async () => {
+      try {
+        const res = await fetch('/api/teacher-auth');
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
+          setDbUnconfigured(true);
+          setAuthStatus('db_unconfigured');
+          return;
+        }
+        if (!res.ok) {
+          setErrorMsg(data.message || 'Gagal memeriksa status keamanan Mode Guru.');
+          setAuthStatus('locked');
+          return;
+        }
+
+        setLockedByEnv(Boolean(data.lockedByEnv));
+        if (!data.configured) {
+          sessionStorage.removeItem(PIN_SESSION_KEY);
+          setAuthStatus('needs_setup');
+          return;
+        }
+
+        setAuthStatus('locked');
+        if (data.teacherName && data.teacherName !== 'Guru' && !localStorage.getItem(TEACHER_NAME_KEY)) {
+          setTeacherName(data.teacherName);
+        }
+
+        const cachedPin = sessionStorage.getItem(PIN_SESSION_KEY)?.trim();
+        if (cachedPin) {
+          const loginRes = await fetch('/api/teacher-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'login', pin: cachedPin }),
+          });
+          if (cancelled) return;
+          if (loginRes.ok) {
+            setTeacherPin(cachedPin);
+          } else {
+            sessionStorage.removeItem(PIN_SESSION_KEY);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setErrorMsg('API server tidak terjangkau. Pastikan dijalankan di deployment Vercel.');
+          setAuthStatus('locked');
+        }
+      }
+    };
+
+    initAuth();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const buildShareUrl = (code: string) => {
     if (typeof window === 'undefined') return `?tugas=${code}`;
@@ -121,65 +210,95 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const handleShareWhatsApp = (assignment: TeacherAssignment) => {
     sound.playPop();
     const url = buildShareUrl(assignment.code);
+    const customCount = assignment.customQuestions?.length || 0;
+    const topicLabel =
+      customCount > 0 && customCount >= assignment.questionCount
+        ? 'Soal Khusus Guru'
+        : TOPIC_LABEL_MAP[assignment.operation] || assignment.operation;
+
     const text = `Halo anak-anak! Silakan kerjakan tugas matematika "${assignment.title}" (${
       GRADE_LABEL_MAP[assignment.difficulty] || assignment.difficulty
-    } · ${TOPIC_LABEL_MAP[assignment.operation] || assignment.operation}) melalui link berikut:\n${url}\n\nKode Tugas: ${
+    } · ${topicLabel}) melalui link berikut:\n${url}\n\nKode Tugas: ${
       assignment.code
     } — dari ${assignment.teacherName}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
-  const fetchAssignments = useCallback(async (pin: string) => {
-    if (!pin) return;
-    setLoadingList(true);
-    setErrorMsg(null);
-    setDbUnconfigured(false);
-    try {
-      const res = await fetch('/api/assignments', {
-        headers: { 'x-teacher-pin': pin },
-      });
-      const data = await res.json();
-      if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
-        setDbUnconfigured(true);
-        setAssignments([]);
-        return;
-      }
-      if (!res.ok) {
-        setErrorMsg(data.message || 'Gagal memuat daftar tugas.');
-        return;
-      }
-      setAssignments(data.assignments || []);
-    } catch {
-      setErrorMsg('API server tidak terjangkau. Pastikan dijalankan di Vercel (bukan dev statis biasa).');
-    } finally {
-      setLoadingList(false);
-    }
+  const handleInvalidPinSession = useCallback((message?: string) => {
+    sessionStorage.removeItem(PIN_SESSION_KEY);
+    setTeacherPin('');
+    setAssignments([]);
+    setSubmissions([]);
+    setSelectedCode(null);
+    setErrorMsg(message || 'Sesi PIN Guru tidak valid. Silakan masukkan PIN kembali.');
   }, []);
 
-  const fetchSubmissions = useCallback(async (code: string, pin: string) => {
-    setLoadingDetail(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(`/api/submissions?code=${encodeURIComponent(code)}`, {
-        headers: { 'x-teacher-pin': pin },
-      });
-      const data = await res.json();
-      if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
-        setDbUnconfigured(true);
-        return;
+  const fetchAssignments = useCallback(
+    async (pin: string) => {
+      if (!pin) return;
+      setLoadingList(true);
+      setErrorMsg(null);
+      setDbUnconfigured(false);
+      try {
+        const res = await fetch('/api/assignments', {
+          headers: { 'x-teacher-pin': pin },
+        });
+        const data = await res.json();
+        if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
+          setDbUnconfigured(true);
+          setAuthStatus('db_unconfigured');
+          setAssignments([]);
+          return;
+        }
+        if (res.status === 401 || res.status === 403) {
+          handleInvalidPinSession(data.message);
+          return;
+        }
+        if (!res.ok) {
+          setErrorMsg(data.message || 'Gagal memuat daftar tugas.');
+          return;
+        }
+        setAssignments(data.assignments || []);
+      } catch {
+        setErrorMsg('API server tidak terjangkau. Pastikan dijalankan di deployment Vercel.');
+      } finally {
+        setLoadingList(false);
       }
-      if (!res.ok) {
-        setErrorMsg(data.message || 'Gagal memuat nilai siswa.');
-        return;
+    },
+    [handleInvalidPinSession]
+  );
+
+  const fetchSubmissions = useCallback(
+    async (code: string, pin: string) => {
+      setLoadingDetail(true);
+      setErrorMsg(null);
+      try {
+        const res = await fetch(`/api/submissions?code=${encodeURIComponent(code)}`, {
+          headers: { 'x-teacher-pin': pin },
+        });
+        const data = await res.json();
+        if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
+          setDbUnconfigured(true);
+          return;
+        }
+        if (res.status === 401) {
+          handleInvalidPinSession(data.message);
+          return;
+        }
+        if (!res.ok) {
+          setErrorMsg(data.message || 'Gagal memuat nilai siswa.');
+          return;
+        }
+        setSubmissions(data.submissions || []);
+        setSummary(data.summary || { totalSubmissions: 0, avgAccuracy: 0, highestScore: 0 });
+      } catch {
+        setErrorMsg('Gagal terhubung ke server nilai.');
+      } finally {
+        setLoadingDetail(false);
       }
-      setSubmissions(data.submissions || []);
-      setSummary(data.summary || { totalSubmissions: 0, avgAccuracy: 0, highestScore: 0 });
-    } catch {
-      setErrorMsg('Gagal terhubung ke server nilai.');
-    } finally {
-      setLoadingDetail(false);
-    }
-  }, []);
+    },
+    [handleInvalidPinSession]
+  );
 
   useEffect(() => {
     if (teacherPin) {
@@ -189,22 +308,143 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   useEffect(() => {
     if (selectedCode && teacherPin) {
+      setShowCustomPreview(false);
       fetchSubmissions(selectedCode, teacherPin);
     }
   }, [selectedCode, teacherPin, fetchSubmissions]);
 
-  const handlePinSubmit = (e: React.FormEvent) => {
+  const handleFirstTimeSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedPin = pinInput.trim();
+    const cleanedConfirm = setupConfirmPin.trim();
+    const cleanedName = setupName.trim() || 'Guru';
+
+    if (cleanedPin.length < 6) {
+      setErrorMsg('PIN Guru minimal 6 karakter agar tidak mudah ditebak siswa.');
+      return;
+    }
+    if (cleanedPin !== cleanedConfirm) {
+      setErrorMsg('Konfirmasi PIN tidak sama.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/teacher-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'setup',
+          pin: cleanedPin,
+          confirmPin: cleanedConfirm,
+          teacherName: cleanedName,
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 409) {
+        setAuthStatus('locked');
+        setErrorMsg(data.message || 'PIN Guru sudah dikunci oleh guru sebelumnya.');
+        return;
+      }
+      if (!res.ok) {
+        setErrorMsg(data.message || 'Gagal mengatur PIN Guru.');
+        return;
+      }
+
+      sound.playTriumph();
+      localStorage.setItem(TEACHER_NAME_KEY, cleanedName);
+      sessionStorage.setItem(PIN_SESSION_KEY, cleanedPin);
+      setTeacherName(cleanedName);
+      setTeacherPin(cleanedPin);
+      setAuthStatus('locked');
+      setPinInput('');
+      setSetupConfirmPin('');
+    } catch {
+      setErrorMsg('Gagal terhubung ke server untuk menyimpan PIN.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handlePinLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = pinInput.trim();
     if (cleaned.length < 4) {
-      setErrorMsg('PIN Guru minimal 4 angka/karakter.');
+      setErrorMsg('Masukkan PIN Guru Anda.');
       return;
     }
-    sound.playPop();
-    sessionStorage.setItem(PIN_SESSION_KEY, cleaned);
-    setTeacherPin(cleaned);
-    setPinInput('');
+
+    setAuthSubmitting(true);
     setErrorMsg(null);
+    try {
+      const res = await fetch('/api/teacher-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', pin: cleaned }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        sound.playEncouragingWrong();
+        setErrorMsg(data.message || 'PIN Guru salah!');
+        return;
+      }
+
+      sound.playPop();
+      sessionStorage.setItem(PIN_SESSION_KEY, cleaned);
+      setTeacherPin(cleaned);
+      setLockedByEnv(Boolean(data.lockedByEnv));
+      setPinInput('');
+    } catch {
+      setErrorMsg('Gagal menghubungi server verifikasi PIN.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangePinMsg(null);
+    if (newPinInput.trim().length < 6) {
+      setChangePinMsg({ type: 'err', text: 'PIN Baru minimal 6 karakter.' });
+      return;
+    }
+    if (newPinInput.trim() !== confirmNewPinInput.trim()) {
+      setChangePinMsg({ type: 'err', text: 'Konfirmasi PIN Baru tidak cocok.' });
+      return;
+    }
+
+    setChangingPin(true);
+    try {
+      const res = await fetch('/api/teacher-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'change',
+          currentPin: oldPinInput.trim(),
+          newPin: newPinInput.trim(),
+          confirmNewPin: confirmNewPinInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setChangePinMsg({ type: 'err', text: data.message || 'Gagal mengganti PIN.' });
+        return;
+      }
+
+      sound.playTriumph();
+      const updatedPin = newPinInput.trim();
+      sessionStorage.setItem(PIN_SESSION_KEY, updatedPin);
+      setTeacherPin(updatedPin);
+      setOldPinInput('');
+      setNewPinInput('');
+      setConfirmNewPinInput('');
+      setChangePinMsg({ type: 'ok', text: 'PIN Guru berhasil diperbarui!' });
+    } catch {
+      setChangePinMsg({ type: 'err', text: 'Gagal menghubungi server.' });
+    } finally {
+      setChangingPin(false);
+    }
   };
 
   const handleLogoutPin = () => {
@@ -214,6 +454,28 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setSelectedCode(null);
     setAssignments([]);
     setSubmissions([]);
+    setShowChangePinPanel(false);
+    setErrorMsg(null);
+  };
+
+  const validateCustomList = (list: TeacherCustomQuestion[]): string | null => {
+    if (list.length === 0) {
+      return 'Tambahkan minimal 1 soal custom terlebih dahulu.';
+    }
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      if (!q.question.trim()) {
+        return `Pertanyaan Soal Custom #${i + 1} belum diisi.`;
+      }
+      const trimmedOpts = q.options.map((o) => o.trim());
+      if (trimmedOpts.some((o) => !o)) {
+        return `Semua 4 pilihan (A, B, C, D) pada Soal Custom #${i + 1} wajib diisi.`;
+      }
+      if (new Set(trimmedOpts.map((o) => o.toLowerCase())).size !== 4) {
+        return `Pilihan A–D pada Soal Custom #${i + 1} tidak boleh ada yang sama persis.`;
+      }
+    }
+    return null;
   };
 
   const handleCreateAssignment = async (e: React.FormEvent) => {
@@ -222,6 +484,36 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       setErrorMsg('Judul tugas dan nama guru wajib diisi.');
       return;
     }
+
+    let payloadCustom: TeacherCustomQuestion[] = [];
+    let finalCount = questionCount;
+    let finalTimeAttack = isTimeAttack;
+
+    if (questionSource === 'custom' || questionSource === 'mixed') {
+      const validationErr = validateCustomList(customQuestions);
+      if (validationErr) {
+        setErrorMsg(validationErr);
+        return;
+      }
+      payloadCustom = customQuestions.map((q) => ({
+        ...q,
+        question: q.question.trim(),
+        options: [
+          q.options[0].trim(),
+          q.options[1].trim(),
+          q.options[2].trim(),
+          q.options[3].trim(),
+        ],
+        hint: q.hint?.trim() || undefined,
+        explanation: q.explanation?.trim() || undefined,
+      }));
+      finalTimeAttack = false;
+      finalCount =
+        questionSource === 'custom'
+          ? payloadCustom.length
+          : Math.max(payloadCustom.length, questionCount);
+    }
+
     setCreating(true);
     setErrorMsg(null);
     setDbUnconfigured(false);
@@ -229,20 +521,28 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       localStorage.setItem(TEACHER_NAME_KEY, teacherName.trim());
       const res = await fetch('/api/assignments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-teacher-pin': teacherPin,
+        },
         body: JSON.stringify({
           title: title.trim(),
           teacherName: teacherName.trim(),
           teacherPin,
           difficulty,
           operation,
-          questionCount,
-          isTimeAttack,
+          questionCount: finalCount,
+          isTimeAttack: finalTimeAttack,
+          customQuestions: payloadCustom,
         }),
       });
       const data = await res.json();
       if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
         setDbUnconfigured(true);
+        return;
+      }
+      if (res.status === 401 || res.status === 403) {
+        handleInvalidPinSession(data.message);
         return;
       }
       if (!res.ok) {
@@ -252,6 +552,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       sound.playTriumph();
       setNewlyCreated(data.assignment);
       setTitle('');
+      setCustomQuestions([]);
+      setQuestionSource('auto');
       setAssignments((prev) => [data.assignment, ...prev]);
     } catch {
       setErrorMsg('Gagal menghubungi server API. Fitur Mode Guru aktif di deployment Vercel.');
@@ -268,6 +570,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         method: 'DELETE',
         headers: { 'x-teacher-pin': teacherPin },
       });
+      if (res.status === 401 || res.status === 403) {
+        const d = await res.json();
+        handleInvalidPinSession(d.message);
+        return;
+      }
       if (res.ok) {
         setAssignments((prev) => prev.filter((a) => a.code !== code));
         if (selectedCode === code) {
@@ -307,26 +614,89 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // PIN Entry Gate
-  if (!teacherPin) {
+  // =========================================================================
+  // LOADING GATE
+  // =========================================================================
+  if (authStatus === 'loading') {
+    return (
+      <div className="w-full max-w-md mx-auto my-6 p-8 bg-white rounded-3xl border-2 border-slate-200 border-b-4 text-center space-y-3">
+        <div className="w-10 h-10 mx-auto rounded-full border-4 border-sky-200 border-t-[#1CB0F6] animate-spin" />
+        <p className="font-fun text-sm font-black text-slate-700">
+          Memeriksa kunci keamanan Mode Guru...
+        </p>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // DB UNCONFIGURED GATE
+  // =========================================================================
+  if (authStatus === 'db_unconfigured' && !teacherPin) {
+    return (
+      <div className="w-full max-w-lg mx-auto my-6 p-6 bg-white rounded-3xl border-2 border-amber-300 border-b-4 space-y-4">
+        <div className="flex items-start gap-3">
+          <Database className="w-7 h-7 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1 text-xs sm:text-sm text-amber-950">
+            <h2 className="font-fun text-lg font-black">Database Neon Postgres Belum Terhubung</h2>
+            <p className="font-semibold">
+              Hubungkan Neon Postgres pada proyek Vercel Anda agar Mode Guru dapat menyimpan PIN terkunci, paket tugas, dan nilai siswa secara aman.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            sound.playPop();
+            onBackToStudentMode();
+          }}
+          className="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 font-fun font-black text-xs text-slate-700 flex items-center justify-center gap-1 cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali ke Mode Siswa</span>
+        </button>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // FIRST-TIME SETUP GATE (ONLY SHOWN ONCE WHEN NO PIN IN DB)
+  // =========================================================================
+  if (authStatus === 'needs_setup' && !teacherPin) {
     return (
       <div className="w-full max-w-md mx-auto my-4 p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4 space-y-5">
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-100 text-[#1CB0F6] flex items-center justify-center">
-            <GraduationCap className="w-7 h-7" />
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <ShieldCheck className="w-7 h-7" />
           </div>
-          <h2 className="font-fun text-2xl font-black text-slate-800">
-            Mode Guru
+          <span className="inline-block px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 font-fun text-[11px] font-black">
+            Pengaturan Awal — Hanya 1 Kali
+          </span>
+          <h2 className="font-fun text-xl sm:text-2xl font-black text-slate-800">
+            Atur PIN Rahasia Guru
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 font-semibold leading-relaxed">
-            Buat kode &amp; link tugas untuk siswa, lalu pantau nilai yang masuk secara real-time.
+            PIN ini akan mengunci akses Dashboard Guru secara permanen di server agar siswa tidak bisa masuk atau membuat PIN sendiri. Catat baik-baik PIN Anda!
           </p>
         </div>
 
-        <form onSubmit={handlePinSubmit} className="space-y-3.5">
+        <form onSubmit={handleFirstTimeSetup} className="space-y-3.5">
           <div>
-            <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
-              Masukkan PIN Guru Anda (4–8 karakter)
+            <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+              Nama Guru
+            </label>
+            <input
+              type="text"
+              value={setupName}
+              onChange={(e) => setSetupName(e.target.value)}
+              maxLength={50}
+              placeholder="Contoh: Pak Umar / Ibu Rina"
+              className="w-full min-h-[46px] px-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+              Buat PIN Rahasia (6–24 karakter) *
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -337,23 +707,107 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   setPinInput(e.target.value);
                   setErrorMsg(null);
                 }}
-                maxLength={12}
-                placeholder="Buat PIN baru atau masukkan PIN Anda"
+                maxLength={24}
+                placeholder="Minimal 6 angka/huruf"
+                className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
+                autoFocus
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+              Ulangi PIN Rahasia *
+            </label>
+            <div className="relative">
+              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                value={setupConfirmPin}
+                onChange={(e) => {
+                  setSetupConfirmPin(e.target.value);
+                  setErrorMsg(null);
+                }}
+                maxLength={24}
+                placeholder="Ketik ulang PIN yang sama"
+                className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
+              />
+            </div>
+          </div>
+
+          {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
+
+          <button
+            type="submit"
+            disabled={authSubmitting}
+            className="w-full min-h-[50px] py-3 px-6 bg-[#58CC02] hover:bg-[#4FB802] disabled:opacity-60 border-b-4 border-[#46A302] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
+          >
+            {authSubmitting ? 'MENGUNCI PIN...' : 'SIMPAN & KUNCI PIN GURU'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              onBackToStudentMode();
+            }}
+            className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Kembali ke Mode Siswa</span>
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // LOCKED LOGIN GATE (ONLY EXISTING TEACHER PIN CAN ENTER)
+  // =========================================================================
+  if (!teacherPin) {
+    return (
+      <div className="w-full max-w-md mx-auto my-4 p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4 space-y-5">
+        <div className="text-center space-y-2">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-100 text-[#1CB0F6] flex items-center justify-center">
+            <Lock className="w-7 h-7" />
+          </div>
+          <h2 className="font-fun text-2xl font-black text-slate-800">
+            Mode Guru Terkunci
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 font-semibold leading-relaxed">
+            Khusus Guru. Masukkan PIN resmi yang sudah terdaftar di server untuk mengelola soal &amp; melihat nilai kelas.
+          </p>
+        </div>
+
+        <form onSubmit={handlePinLogin} className="space-y-3.5">
+          <div>
+            <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
+              Masukkan PIN Guru
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  setErrorMsg(null);
+                }}
+                maxLength={24}
+                placeholder="Masukkan PIN Guru"
                 className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm text-slate-800"
                 autoFocus
               />
             </div>
-            <p className="text-[11px] text-slate-400 font-semibold mt-1.5">
-              Gunakan PIN yang sama kapan saja untuk membuka daftar tugas dan nilai kelas Anda.
-            </p>
-            {errorMsg && <p className="text-xs font-bold text-rose-600 mt-1">{errorMsg}</p>}
+            {errorMsg && <p className="text-xs font-bold text-rose-600 mt-1.5">{errorMsg}</p>}
           </div>
 
           <button
             type="submit"
-            className="w-full min-h-[50px] py-3 px-6 bg-[#1CB0F6] hover:bg-[#149EE0] border-b-4 border-[#0284C7] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
+            disabled={authSubmitting}
+            className="w-full min-h-[50px] py-3 px-6 bg-[#1CB0F6] hover:bg-[#149EE0] disabled:opacity-60 border-b-4 border-[#0284C7] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
           >
-            MASUK DASHBOARD GURU
+            {authSubmitting ? 'MEMERIKSA PIN...' : 'MASUK DASHBOARD GURU'}
           </button>
 
           <button
@@ -373,6 +827,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   }
 
   const selectedAssignment = assignments.find((a) => a.code === selectedCode) || null;
+  const effectiveMixedCount =
+    questionSource === 'mixed' ? Math.max(customQuestions.length, questionCount) : questionCount;
 
   return (
     <div className="w-full max-w-5xl mx-auto my-2 space-y-4">
@@ -387,7 +843,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               Dashboard Guru
             </h2>
             <p className="text-xs text-slate-500 font-semibold">
-              Buat tugas, bagikan link ke siswa, dan pantau hasil langsung.
+              Buat tugas soal otomatis maupun soal custom, lalu pantau hasil siswa.
             </p>
           </div>
         </div>
@@ -417,28 +873,117 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               setActiveView('create');
               setSelectedCode(null);
               setNewlyCreated(null);
+              setErrorMsg(null);
             }}
-            className={`min-h-[42px] px-4 py-2 rounded-2xl font-fun font-black text-xs flex items-center gap-1.5 cursor-pointer transition-all ${
-              activeView === 'create'
-                ? 'bg-[#58CC02] border-b-4 border-[#46A302] text-white'
-                : 'bg-[#58CC02] hover:bg-[#4FB802] border-b-4 border-[#46A302] text-white'
-            }`}
+            className="min-h-[42px] px-4 py-2 rounded-2xl font-fun font-black text-xs flex items-center gap-1.5 cursor-pointer transition-all bg-[#58CC02] hover:bg-[#4FB802] border-b-4 border-[#46A302] text-white"
           >
             <PlusCircle className="w-4 h-4" />
             <span>Buat Tugas</span>
           </button>
 
+          {!lockedByEnv && (
+            <button
+              type="button"
+              onClick={() => {
+                sound.playPop();
+                setShowChangePinPanel((prev) => !prev);
+                setChangePinMsg(null);
+              }}
+              className={`min-h-[42px] px-3 py-2 rounded-2xl border-2 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer ${
+                showChangePinPanel
+                  ? 'bg-amber-50 border-amber-300 text-amber-800'
+                  : 'bg-slate-50 hover:bg-amber-50 border-slate-200 hover:border-amber-200 text-slate-600'
+              }`}
+              title="Ubah PIN Guru"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span className="hidden sm:inline">Ubah PIN</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleLogoutPin}
             className="min-h-[42px] px-3 py-2 rounded-2xl bg-slate-50 hover:bg-rose-50 border-2 border-slate-200 hover:border-rose-200 text-slate-500 hover:text-rose-600 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer"
-            title="Ganti PIN Guru"
+            title="Keluar dari Mode Guru"
           >
             <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Ganti PIN</span>
+            <span className="hidden sm:inline">Keluar</span>
           </button>
         </div>
       </div>
+
+      {/* Inline Authenticated Change PIN Panel */}
+      {showChangePinPanel && !lockedByEnv && (
+        <form
+          onSubmit={handleChangePin}
+          className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-amber-200 border-b-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-fun text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
+              <KeyRound className="w-4 h-4 text-amber-600" />
+              <span>Ganti PIN Guru (Perlu Verifikasi PIN Lama)</span>
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowChangePinPanel(false)}
+              className="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="password"
+              value={oldPinInput}
+              onChange={(e) => setOldPinInput(e.target.value)}
+              placeholder="PIN Lama *"
+              maxLength={24}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-amber-400 focus:bg-white focus:outline-hidden text-xs font-bold"
+            />
+            <input
+              type="password"
+              value={newPinInput}
+              onChange={(e) => setNewPinInput(e.target.value)}
+              placeholder="PIN Baru (min 6 karakter) *"
+              maxLength={24}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-amber-400 focus:bg-white focus:outline-hidden text-xs font-bold"
+            />
+            <input
+              type="password"
+              value={confirmNewPinInput}
+              onChange={(e) => setConfirmNewPinInput(e.target.value)}
+              placeholder="Ulangi PIN Baru *"
+              maxLength={24}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-amber-400 focus:bg-white focus:outline-hidden text-xs font-bold"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {changePinMsg ? (
+              <p
+                className={`text-xs font-bold ${
+                  changePinMsg.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                }`}
+              >
+                {changePinMsg.text}
+              </p>
+            ) : (
+              <span className="text-[11px] font-semibold text-slate-400">
+                Daftar tugas lama Anda tetap aman tersimpan setelah ganti PIN.
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={changingPin}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-fun font-black text-xs cursor-pointer disabled:opacity-50"
+            >
+              {changingPin ? 'Menyimpan...' : 'Simpan PIN Baru'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Database Not Configured Guide */}
       {dbUnconfigured && (
@@ -449,7 +994,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               Database Neon Postgres Belum Terhubung di Vercel
             </p>
             <p className="font-semibold">
-              Buka dashboard proyek Vercel Anda → tab <strong>Storage</strong> → <strong>Create Database</strong> → pilih <strong>Neon (Serverless Postgres)</strong> → hubungkan ke proyek <code>petualangan_matematika</code> lalu redeploy. Tabel tugas &amp; nilai akan dibuat otomatis pada akses pertama!
+              Buka dashboard proyek Vercel Anda → tab <strong>Storage</strong> → hubungkan <strong>Neon (Serverless Postgres)</strong> lalu redeploy.
             </p>
           </div>
         </div>
@@ -476,6 +1021,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </h3>
                 <p className="text-sm text-slate-500 font-semibold mt-1">
                   {newlyCreated.title} · Kode <strong className="text-[#1CB0F6]">{newlyCreated.code}</strong>
+                  {(newlyCreated.customQuestions?.length || 0) > 0 && (
+                    <span className="ml-2 inline-block px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 text-xs font-black">
+                      {newlyCreated.customQuestions!.length} Soal Custom
+                    </span>
+                  )}
                 </p>
               </div>
 
@@ -529,7 +1079,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     maxLength={80}
-                    placeholder="Contoh: Latihan Bangun Datar Kelas 4"
+                    placeholder="Contoh: Ulangan Harian Pecahan Kelas 4"
                     className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
                   />
                 </div>
@@ -545,6 +1095,62 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     placeholder="Contoh: Ibu Rina / Pak Umar"
                     className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
                   />
+                </div>
+              </div>
+
+              {/* Question Source Switcher */}
+              <div className="space-y-1.5">
+                <label className="block font-fun text-xs font-black text-slate-700">
+                  Sumber Soal Tugas
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      {
+                        id: 'auto',
+                        title: 'Soal Otomatis',
+                        desc: 'Bank soal adaptif sistem',
+                      },
+                      {
+                        id: 'custom',
+                        title: 'Soal Custom Guru',
+                        desc: '100% soal buatan Anda',
+                      },
+                      {
+                        id: 'mixed',
+                        title: 'Campuran',
+                        desc: 'Soal custom + soal otomatis',
+                      },
+                    ] as const
+                  ).map((mode) => {
+                    const active = questionSource === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          setQuestionSource(mode.id);
+                          if (mode.id !== 'auto') {
+                            setIsTimeAttack(false);
+                          }
+                          setErrorMsg(null);
+                        }}
+                        className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-sky-50 border-[#1CB0F6] text-sky-950'
+                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <span className="font-fun text-xs sm:text-sm font-black block">
+                          {mode.title}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          {mode.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -568,7 +1174,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
                 <div>
                   <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
-                    Elemen Kurikulum Merdeka
+                    {questionSource === 'custom' ? 'Kategori Materi' : 'Elemen Kurikulum Merdeka'}
                   </label>
                   <select
                     value={operation}
@@ -585,11 +1191,15 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
                 <div>
                   <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
-                    Jumlah Soal &amp; Mode
+                    {questionSource === 'mixed' ? 'Total Soal (Custom + Auto)' : 'Jumlah Soal & Mode'}
                   </label>
-                  <div className="flex items-center gap-2">
+                  {questionSource === 'custom' ? (
+                    <div className="min-h-[46px] px-3.5 py-2 rounded-2xl bg-violet-50 border-2 border-violet-200 font-fun font-black text-sm text-violet-900 flex items-center">
+                      {customQuestions.length} Soal Custom Guru
+                    </div>
+                  ) : (
                     <select
-                      value={isTimeAttack ? 'time' : String(questionCount)}
+                      value={isTimeAttack ? 'time' : String(effectiveMixedCount)}
                       onChange={(e) => {
                         if (e.target.value === 'time') {
                           setIsTimeAttack(true);
@@ -600,15 +1210,27 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       }}
                       className="w-full min-h-[46px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 font-bold text-sm text-slate-800"
                     >
-                      <option value="5">5 Soal (Santai)</option>
-                      <option value="10">10 Soal (Santai)</option>
-                      <option value="15">15 Soal (Santai)</option>
-                      <option value="20">20 Soal (Santai)</option>
-                      <option value="time">Kilat 60 Detik</option>
+                      {[5, 10, 15, 20, 25]
+                        .filter((n) => questionSource !== 'mixed' || n >= customQuestions.length)
+                        .map((n) => (
+                          <option key={n} value={n}>
+                            {questionSource === 'mixed'
+                              ? `Total ${n} Soal (${customQuestions.length} Custom + ${Math.max(0, n - customQuestions.length)} Auto)`
+                              : `${n} Soal (Santai)`}
+                          </option>
+                        ))}
+                      {questionSource === 'auto' && <option value="time">Kilat 60 Detik</option>}
                     </select>
-                  </div>
+                  )}
                 </div>
               </div>
+
+              {(questionSource === 'custom' || questionSource === 'mixed') && (
+                <CustomQuestionEditor
+                  questions={customQuestions}
+                  onChange={setCustomQuestions}
+                />
+              )}
 
               <button
                 type="submit"
@@ -629,7 +1251,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <div className="lg:col-span-5 bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 border-b-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-fun text-base font-black text-slate-800">
-                Daftar Tugas Saya
+                Daftar Tugas Kelas
               </h3>
               <button
                 type="button"
@@ -644,16 +1266,19 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             {assignments.length === 0 && !loadingList ? (
               <div className="p-6 text-center bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 space-y-2">
                 <p className="font-fun text-sm font-black text-slate-600">
-                  Belum ada tugas untuk PIN ini
+                  Belum ada tugas dibuat
                 </p>
                 <p className="text-xs text-slate-400 font-semibold">
-                  Klik tombol &ldquo;Buat Tugas&rdquo; untuk membuat link latihan kelas pertama Anda.
+                  Klik tombol &ldquo;Buat Tugas&rdquo; untuk membuat link latihan pertama kelas Anda.
                 </p>
               </div>
             ) : (
               <div className="space-y-2.5">
                 {assignments.map((a) => {
                   const isSelected = selectedCode === a.code;
+                  const customLen = a.customQuestions?.length || 0;
+                  const autoLen = Math.max(0, a.questionCount - customLen);
+
                   return (
                     <div
                       key={a.code}
@@ -669,9 +1294,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[11px] font-mono font-black text-[#1CB0F6]">
-                            {a.code}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-mono font-black text-[#1CB0F6]">
+                              {a.code}
+                            </span>
+                            {customLen > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-fun text-[10px] font-black">
+                                {autoLen === 0 ? `${customLen} Custom` : `${customLen} Custom + ${autoLen} Auto`}
+                              </span>
+                            )}
+                          </div>
                           <h4 className="font-fun text-sm font-black text-slate-800 truncate">
                             {a.title}
                           </h4>
@@ -749,7 +1381,25 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {(selectedAssignment.customQuestions?.length || 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playPop();
+                          setShowCustomPreview((prev) => !prev);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 border-2 border-violet-200 text-violet-800 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>
+                          {showCustomPreview
+                            ? 'Tutup Soal Custom'
+                            : `Lihat Soal Custom (${selectedAssignment.customQuestions!.length})`}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => fetchSubmissions(selectedAssignment.code, teacherPin)}
@@ -769,6 +1419,28 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Collapsible Preview of Custom Questions */}
+                {showCustomPreview && selectedAssignment.customQuestions && selectedAssignment.customQuestions.length > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-violet-50/70 border-2 border-violet-200 space-y-2.5">
+                    <p className="font-fun text-xs font-black text-violet-900 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Daftar Soal Custom ({selectedAssignment.customQuestions.length} Soal)</span>
+                    </p>
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                      {selectedAssignment.customQuestions.map((cq, idx) => (
+                        <div key={cq.id || idx} className="p-2.5 rounded-xl bg-white border border-violet-200 text-xs">
+                          <p className="font-fun font-black text-slate-800">
+                            {idx + 1}. {cq.question}
+                          </p>
+                          <p className="text-emerald-700 font-bold mt-1">
+                            Kunci: {['A', 'B', 'C', 'D'][cq.correctIndex]} ({cq.options[cq.correctIndex]})
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Summary Cards */}
                 <div className="grid grid-cols-3 gap-2.5">

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 
 export class DatabaseNotConfiguredError extends Error {
@@ -27,6 +27,16 @@ export async function ensureSchema() {
   if (schemaInitialized) return sql;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS teacher_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      pin_hash TEXT NOT NULL,
+      teacher_name TEXT NOT NULL DEFAULT 'Guru',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS teacher_assignments (
       code TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -36,8 +46,14 @@ export async function ensureSchema() {
       operation TEXT NOT NULL,
       question_count INTEGER NOT NULL DEFAULT 10,
       is_time_attack BOOLEAN NOT NULL DEFAULT FALSE,
+      custom_questions JSONB NOT NULL DEFAULT '[]'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE teacher_assignments
+    ADD COLUMN IF NOT EXISTS custom_questions JSONB NOT NULL DEFAULT '[]'::jsonb
   `;
 
   await sql`
@@ -69,6 +85,111 @@ export async function ensureSchema() {
 export function hashTeacherPin(pin: string): string {
   const salt = process.env.TEACHER_PIN_SALT || 'petualangan-matematika-cilik-v1';
   return createHash('sha256').update(`${salt}:${pin.trim()}`).digest('hex');
+}
+
+export function safeHashEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+export interface TeacherAuthStatus {
+  configured: boolean;
+  lockedByEnv: boolean;
+  pinHash: string | null;
+  teacherName: string;
+}
+
+export async function getTeacherAuthStatus(
+  sql: ReturnType<typeof neon>
+): Promise<TeacherAuthStatus> {
+  const envPin = process.env.TEACHER_ACCESS_PIN?.trim();
+  if (envPin && envPin.length >= 4) {
+    return {
+      configured: true,
+      lockedByEnv: true,
+      pinHash: hashTeacherPin(envPin),
+      teacherName: 'Guru',
+    };
+  }
+
+  const rows = (await sql`
+    SELECT pin_hash, teacher_name
+    FROM teacher_settings
+    WHERE id = 1
+    LIMIT 1
+  `) as Record<string, unknown>[];
+
+  if (rows.length === 0) {
+    return {
+      configured: false,
+      lockedByEnv: false,
+      pinHash: null,
+      teacherName: 'Guru',
+    };
+  }
+
+  return {
+    configured: true,
+    lockedByEnv: false,
+    pinHash: String(rows[0].pin_hash),
+    teacherName: String(rows[0].teacher_name || 'Guru'),
+  };
+}
+
+export type TeacherPinVerification =
+  | {
+      ok: true;
+      teacherName: string;
+      lockedByEnv: boolean;
+    }
+  | {
+      ok: false;
+      statusCode: 401 | 403;
+      error: 'PIN_NOT_CONFIGURED' | 'PIN_REQUIRED' | 'INVALID_PIN';
+      message: string;
+    };
+
+export async function verifyTeacherPin(
+  sql: ReturnType<typeof neon>,
+  pin: string | null | undefined
+): Promise<TeacherPinVerification> {
+  const status = await getTeacherAuthStatus(sql);
+  if (!status.configured || !status.pinHash) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: 'PIN_NOT_CONFIGURED',
+      message: 'PIN Guru belum diatur. Buka Mode Guru untuk pengaturan awal.',
+    };
+  }
+
+  const cleaned = (pin || '').trim();
+  if (cleaned.length < 4) {
+    return {
+      ok: false,
+      statusCode: 401,
+      error: 'PIN_REQUIRED',
+      message: 'Masukkan PIN Guru yang benar.',
+    };
+  }
+
+  const candidateHash = hashTeacherPin(cleaned);
+  if (!safeHashEquals(candidateHash, status.pinHash)) {
+    return {
+      ok: false,
+      statusCode: 401,
+      error: 'INVALID_PIN',
+      message: 'PIN Guru salah! Hanya guru yang dapat mengakses halaman ini.',
+    };
+  }
+
+  return {
+    ok: true,
+    teacherName: status.teacherName,
+    lockedByEnv: status.lockedByEnv,
+  };
 }
 
 export function generateAssignmentCode(): string {
