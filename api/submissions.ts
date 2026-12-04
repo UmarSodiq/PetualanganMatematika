@@ -2,15 +2,14 @@ import { metric } from '@vercel/functions';
 import {
   DatabaseNotConfiguredError,
   ensureSchema,
+  getAuthenticatedTeacher,
   jsonResponse,
-  verifyTeacherPin,
 } from './_lib/db.js';
 
 export async function GET(request: Request): Promise<Response> {
   const startedAt = performance.now();
   const url = new URL(request.url);
   const code = url.searchParams.get('code')?.trim().toUpperCase();
-  const teacherPin = request.headers.get('x-teacher-pin')?.trim();
 
   if (!code) {
     return jsonResponse({ error: 'VALIDATION_ERROR', message: 'Kode tugas diperlukan.' }, 400);
@@ -18,22 +17,28 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const sql = await ensureSchema();
-    const auth = await verifyTeacherPin(sql, teacherPin);
-    if (!auth.ok) {
-      metric('teacher.dashboard_viewed', 1, { outcome: auth.error });
-      return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
+    const teacher = await getAuthenticatedTeacher(sql, request);
+    if (!teacher) {
+      metric('teacher.dashboard_viewed', 1, { outcome: 'unauthorized' });
+      return jsonResponse(
+        { error: 'AUTH_REQUIRED', message: 'Silakan masuk dengan akun guru Anda terlebih dahulu.' },
+        401
+      );
     }
 
     const assignments = (await sql`
       SELECT code, title, teacher_name, difficulty, operation, question_count, is_time_attack, custom_questions, created_at
       FROM teacher_assignments
-      WHERE code = ${code}
+      WHERE code = ${code} AND teacher_id = ${teacher.id}
       LIMIT 1
     `) as Record<string, unknown>[];
 
     if (assignments.length === 0) {
-      metric('teacher.dashboard_viewed', 1, { outcome: 'not_found' });
-      return jsonResponse({ error: 'NOT_FOUND', message: 'Tugas tidak ditemukan.' }, 404);
+      metric('teacher.dashboard_viewed', 1, { outcome: 'forbidden_or_not_found' });
+      return jsonResponse(
+        { error: 'FORBIDDEN', message: 'Tugas tidak ditemukan atau bukan milik akun Anda.' },
+        403
+      );
     }
 
     const rows = (await sql`

@@ -317,6 +317,13 @@ export interface QuizResult {
   newlyUnlockedBadges: Badge[];
 }
 
+export interface TeacherProfile {
+  id: number;
+  email: string;
+  name: string;
+  schoolName: string;
+}
+
 export interface TeacherCustomQuestion {
   id: string;
   question: string;

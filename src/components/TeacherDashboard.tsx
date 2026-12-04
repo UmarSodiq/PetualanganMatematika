@@ -18,6 +18,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   KeyRound,
+  Mail,
+  School,
+  UserPlus,
+  LogIn,
   ShieldCheck,
   Eye,
   FileText,
@@ -28,14 +32,13 @@ import {
   MathOperation,
   TeacherAssignment,
   TeacherCustomQuestion,
+  TeacherProfile,
 } from '../types/game';
 import { sound } from '../utils/sound';
 import { CustomQuestionEditor } from './CustomQuestionEditor';
 
-const PIN_SESSION_KEY = 'math_kids_teacher_pin_v1';
-const TEACHER_NAME_KEY = 'math_kids_teacher_name_v1';
-
-type AuthGateStatus = 'loading' | 'db_unconfigured' | 'needs_setup' | 'locked';
+type AuthViewMode = 'loading' | 'db_unconfigured' | 'auth' | 'authenticated';
+type AuthTab = 'login' | 'register';
 type QuestionSourceMode = 'auto' | 'custom' | 'mixed';
 
 const GRADE_OPTIONS: { id: DifficultyLevel; label: string }[] = [
@@ -77,35 +80,35 @@ interface TeacherDashboardProps {
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onBackToStudentMode,
 }) => {
-  const [authStatus, setAuthStatus] = useState<AuthGateStatus>('loading');
-  const [lockedByEnv, setLockedByEnv] = useState<boolean>(false);
-  const [teacherPin, setTeacherPin] = useState<string>('');
+  const [authView, setAuthView] = useState<AuthViewMode>('loading');
+  const [authTab, setAuthTab] = useState<AuthTab>('login');
+  const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
 
-  // Login & Setup form fields
-  const [pinInput, setPinInput] = useState<string>('');
-  const [setupName, setSetupName] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return localStorage.getItem(TEACHER_NAME_KEY) || '';
-  });
-  const [setupConfirmPin, setSetupConfirmPin] = useState<string>('');
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
 
-  // Change PIN modal/panel inside dashboard
-  const [showChangePinPanel, setShowChangePinPanel] = useState<boolean>(false);
-  const [oldPinInput, setOldPinInput] = useState<string>('');
-  const [newPinInput, setNewPinInput] = useState<string>('');
-  const [confirmNewPinInput, setConfirmNewPinInput] = useState<string>('');
-  const [changePinMsg, setChangePinMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [changingPin, setChangingPin] = useState<boolean>(false);
+  // Register form state
+  const [regName, setRegName] = useState('');
+  const [regSchool, setRegSchool] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+
+  // Change password state
+  const [showChangePwPanel, setShowChangePwPanel] = useState<boolean>(false);
+  const [oldPwInput, setOldPwInput] = useState('');
+  const [newPwInput, setNewPwInput] = useState('');
+  const [confirmNewPwInput, setConfirmNewPwInput] = useState('');
+  const [changePwMsg, setChangePwMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [changingPw, setChangingPw] = useState<boolean>(false);
 
   const [activeView, setActiveView] = useState<'list' | 'create'>('list');
 
   // Create form state
   const [title, setTitle] = useState('');
-  const [teacherName, setTeacherName] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    return localStorage.getItem(TEACHER_NAME_KEY) || '';
-  });
+  const [teacherName, setTeacherName] = useState('');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('kelas4');
   const [operation, setOperation] = useState<MathOperation>('campur');
   const [questionSource, setQuestionSource] = useState<QuestionSourceMode>('auto');
@@ -129,62 +132,46 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  // Initial server-side auth check & cached session verification
+  // Initial session check on mount
   useEffect(() => {
     let cancelled = false;
 
-    const initAuth = async () => {
+    const checkSession = async () => {
       try {
-        const res = await fetch('/api/teacher-auth');
+        const res = await fetch('/api/teacher-auth', {
+          credentials: 'same-origin',
+        });
         const data = await res.json();
         if (cancelled) return;
 
         if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
           setDbUnconfigured(true);
-          setAuthStatus('db_unconfigured');
+          setAuthView('db_unconfigured');
           return;
         }
         if (!res.ok) {
-          setErrorMsg(data.message || 'Gagal memeriksa status keamanan Mode Guru.');
-          setAuthStatus('locked');
+          setErrorMsg(data.message || 'Gagal memeriksa sesi Mode Guru.');
+          setAuthView('auth');
           return;
         }
 
-        setLockedByEnv(Boolean(data.lockedByEnv));
-        if (!data.configured) {
-          sessionStorage.removeItem(PIN_SESSION_KEY);
-          setAuthStatus('needs_setup');
-          return;
-        }
-
-        setAuthStatus('locked');
-        if (data.teacherName && data.teacherName !== 'Guru' && !localStorage.getItem(TEACHER_NAME_KEY)) {
-          setTeacherName(data.teacherName);
-        }
-
-        const cachedPin = sessionStorage.getItem(PIN_SESSION_KEY)?.trim();
-        if (cachedPin) {
-          const loginRes = await fetch('/api/teacher-auth', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'login', pin: cachedPin }),
-          });
-          if (cancelled) return;
-          if (loginRes.ok) {
-            setTeacherPin(cachedPin);
-          } else {
-            sessionStorage.removeItem(PIN_SESSION_KEY);
-          }
+        if (data.authenticated && data.teacher) {
+          setTeacher(data.teacher);
+          setTeacherName(data.teacher.name || '');
+          setAuthView('authenticated');
+        } else {
+          setTeacher(null);
+          setAuthView('auth');
         }
       } catch {
         if (!cancelled) {
           setErrorMsg('API server tidak terjangkau. Pastikan dijalankan di deployment Vercel.');
-          setAuthStatus('locked');
+          setAuthView('auth');
         }
       }
     };
 
-    initAuth();
+    checkSession();
     return () => {
       cancelled = true;
     };
@@ -224,57 +211,54 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
-  const handleInvalidPinSession = useCallback((message?: string) => {
-    sessionStorage.removeItem(PIN_SESSION_KEY);
-    setTeacherPin('');
+  const handleSessionExpired = useCallback((message?: string) => {
+    setTeacher(null);
+    setAuthView('auth');
     setAssignments([]);
     setSubmissions([]);
     setSelectedCode(null);
-    setErrorMsg(message || 'Sesi PIN Guru tidak valid. Silakan masukkan PIN kembali.');
+    setShowChangePwPanel(false);
+    setErrorMsg(message || 'Sesi login Anda berakhir. Silakan masuk kembali.');
   }, []);
 
-  const fetchAssignments = useCallback(
-    async (pin: string) => {
-      if (!pin) return;
-      setLoadingList(true);
-      setErrorMsg(null);
-      setDbUnconfigured(false);
-      try {
-        const res = await fetch('/api/assignments', {
-          headers: { 'x-teacher-pin': pin },
-        });
-        const data = await res.json();
-        if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
-          setDbUnconfigured(true);
-          setAuthStatus('db_unconfigured');
-          setAssignments([]);
-          return;
-        }
-        if (res.status === 401 || res.status === 403) {
-          handleInvalidPinSession(data.message);
-          return;
-        }
-        if (!res.ok) {
-          setErrorMsg(data.message || 'Gagal memuat daftar tugas.');
-          return;
-        }
-        setAssignments(data.assignments || []);
-      } catch {
-        setErrorMsg('API server tidak terjangkau. Pastikan dijalankan di deployment Vercel.');
-      } finally {
-        setLoadingList(false);
+  const fetchAssignments = useCallback(async () => {
+    setLoadingList(true);
+    setErrorMsg(null);
+    setDbUnconfigured(false);
+    try {
+      const res = await fetch('/api/assignments', {
+        credentials: 'same-origin',
+      });
+      const data = await res.json();
+      if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
+        setDbUnconfigured(true);
+        setAuthView('db_unconfigured');
+        setAssignments([]);
+        return;
       }
-    },
-    [handleInvalidPinSession]
-  );
+      if (res.status === 401) {
+        handleSessionExpired(data.message);
+        return;
+      }
+      if (!res.ok) {
+        setErrorMsg(data.message || 'Gagal memuat daftar tugas.');
+        return;
+      }
+      setAssignments(data.assignments || []);
+    } catch {
+      setErrorMsg('API server tidak terjangkau. Pastikan dijalankan di deployment Vercel.');
+    } finally {
+      setLoadingList(false);
+    }
+  }, [handleSessionExpired]);
 
   const fetchSubmissions = useCallback(
-    async (code: string, pin: string) => {
+    async (code: string) => {
       setLoadingDetail(true);
       setErrorMsg(null);
       try {
         const res = await fetch(`/api/submissions?code=${encodeURIComponent(code)}`, {
-          headers: { 'x-teacher-pin': pin },
+          credentials: 'same-origin',
         });
         const data = await res.json();
         if (res.status === 503 && data.error === 'DATABASE_NOT_CONFIGURED') {
@@ -282,7 +266,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           return;
         }
         if (res.status === 401) {
-          handleInvalidPinSession(data.message);
+          handleSessionExpired(data.message);
           return;
         }
         if (!res.ok) {
@@ -297,34 +281,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         setLoadingDetail(false);
       }
     },
-    [handleInvalidPinSession]
+    [handleSessionExpired]
   );
 
   useEffect(() => {
-    if (teacherPin) {
-      fetchAssignments(teacherPin);
+    if (authView === 'authenticated' && teacher) {
+      fetchAssignments();
     }
-  }, [teacherPin, fetchAssignments]);
+  }, [authView, teacher, fetchAssignments]);
 
   useEffect(() => {
-    if (selectedCode && teacherPin) {
+    if (selectedCode && authView === 'authenticated' && teacher) {
       setShowCustomPreview(false);
-      fetchSubmissions(selectedCode, teacherPin);
+      fetchSubmissions(selectedCode);
     }
-  }, [selectedCode, teacherPin, fetchSubmissions]);
+  }, [selectedCode, authView, teacher, fetchSubmissions]);
 
-  const handleFirstTimeSetup = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanedPin = pinInput.trim();
-    const cleanedConfirm = setupConfirmPin.trim();
-    const cleanedName = setupName.trim() || 'Guru';
-
-    if (cleanedPin.length < 6) {
-      setErrorMsg('PIN Guru minimal 6 karakter agar tidak mudah ditebak siswa.');
-      return;
-    }
-    if (cleanedPin !== cleanedConfirm) {
-      setErrorMsg('Konfirmasi PIN tidak sama.');
+    if (!loginEmail.trim() || !loginPassword) {
+      setErrorMsg('Email dan kata sandi wajib diisi.');
       return;
     }
 
@@ -333,129 +309,150 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     try {
       const res = await fetch('/api/teacher-auth', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'setup',
-          pin: cleanedPin,
-          confirmPin: cleanedConfirm,
-          teacherName: cleanedName,
+          action: 'login',
+          email: loginEmail.trim(),
+          password: loginPassword,
         }),
-      });
-      const data = await res.json();
-      if (res.status === 409) {
-        setAuthStatus('locked');
-        setErrorMsg(data.message || 'PIN Guru sudah dikunci oleh guru sebelumnya.');
-        return;
-      }
-      if (!res.ok) {
-        setErrorMsg(data.message || 'Gagal mengatur PIN Guru.');
-        return;
-      }
-
-      sound.playTriumph();
-      localStorage.setItem(TEACHER_NAME_KEY, cleanedName);
-      sessionStorage.setItem(PIN_SESSION_KEY, cleanedPin);
-      setTeacherName(cleanedName);
-      setTeacherPin(cleanedPin);
-      setAuthStatus('locked');
-      setPinInput('');
-      setSetupConfirmPin('');
-    } catch {
-      setErrorMsg('Gagal terhubung ke server untuk menyimpan PIN.');
-    } finally {
-      setAuthSubmitting(false);
-    }
-  };
-
-  const handlePinLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = pinInput.trim();
-    if (cleaned.length < 4) {
-      setErrorMsg('Masukkan PIN Guru Anda.');
-      return;
-    }
-
-    setAuthSubmitting(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch('/api/teacher-auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', pin: cleaned }),
       });
       const data = await res.json();
       if (!res.ok) {
         sound.playEncouragingWrong();
-        setErrorMsg(data.message || 'PIN Guru salah!');
+        setErrorMsg(data.message || 'Email atau kata sandi salah.');
         return;
       }
 
       sound.playPop();
-      sessionStorage.setItem(PIN_SESSION_KEY, cleaned);
-      setTeacherPin(cleaned);
-      setLockedByEnv(Boolean(data.lockedByEnv));
-      setPinInput('');
+      setTeacher(data.teacher);
+      setTeacherName(data.teacher.name || '');
+      setAuthView('authenticated');
+      setLoginPassword('');
     } catch {
-      setErrorMsg('Gagal menghubungi server verifikasi PIN.');
+      setErrorMsg('Gagal menghubungi server login.');
     } finally {
       setAuthSubmitting(false);
     }
   };
 
-  const handleChangePin = async (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setChangePinMsg(null);
-    if (newPinInput.trim().length < 6) {
-      setChangePinMsg({ type: 'err', text: 'PIN Baru minimal 6 karakter.' });
+    if (regName.trim().length < 2) {
+      setErrorMsg('Nama guru minimal 2 karakter.');
       return;
     }
-    if (newPinInput.trim() !== confirmNewPinInput.trim()) {
-      setChangePinMsg({ type: 'err', text: 'Konfirmasi PIN Baru tidak cocok.' });
+    if (!regEmail.trim() || !regEmail.includes('@')) {
+      setErrorMsg('Masukkan alamat email yang valid.');
+      return;
+    }
+    if (regPassword.length < 6) {
+      setErrorMsg('Kata sandi minimal 6 karakter.');
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      setErrorMsg('Konfirmasi kata sandi tidak sama.');
       return;
     }
 
-    setChangingPin(true);
+    setAuthSubmitting(true);
+    setErrorMsg(null);
     try {
       const res = await fetch('/api/teacher-auth', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'change',
-          currentPin: oldPinInput.trim(),
-          newPin: newPinInput.trim(),
-          confirmNewPin: confirmNewPinInput.trim(),
+          action: 'register',
+          name: regName.trim(),
+          schoolName: regSchool.trim(),
+          email: regEmail.trim(),
+          password: regPassword,
+          confirmPassword: regConfirmPassword,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setChangePinMsg({ type: 'err', text: data.message || 'Gagal mengganti PIN.' });
+        sound.playEncouragingWrong();
+        setErrorMsg(data.message || 'Gagal mendaftar akun guru.');
         return;
       }
 
       sound.playTriumph();
-      const updatedPin = newPinInput.trim();
-      sessionStorage.setItem(PIN_SESSION_KEY, updatedPin);
-      setTeacherPin(updatedPin);
-      setOldPinInput('');
-      setNewPinInput('');
-      setConfirmNewPinInput('');
-      setChangePinMsg({ type: 'ok', text: 'PIN Guru berhasil diperbarui!' });
+      setTeacher(data.teacher);
+      setTeacherName(data.teacher.name || '');
+      setAuthView('authenticated');
+      setRegPassword('');
+      setRegConfirmPassword('');
     } catch {
-      setChangePinMsg({ type: 'err', text: 'Gagal menghubungi server.' });
+      setErrorMsg('Gagal menghubungi server pendaftaran.');
     } finally {
-      setChangingPin(false);
+      setAuthSubmitting(false);
     }
   };
 
-  const handleLogoutPin = () => {
+  const handleLogout = async () => {
     sound.playPop();
-    sessionStorage.removeItem(PIN_SESSION_KEY);
-    setTeacherPin('');
+    try {
+      await fetch('/api/teacher-auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+    } catch {
+      // ignore network error during logout cleanup
+    }
+    setTeacher(null);
+    setAuthView('auth');
     setSelectedCode(null);
     setAssignments([]);
     setSubmissions([]);
-    setShowChangePinPanel(false);
+    setShowChangePwPanel(false);
     setErrorMsg(null);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangePwMsg(null);
+    if (newPwInput.length < 6) {
+      setChangePwMsg({ type: 'err', text: 'Kata sandi baru minimal 6 karakter.' });
+      return;
+    }
+    if (newPwInput !== confirmNewPwInput) {
+      setChangePwMsg({ type: 'err', text: 'Konfirmasi kata sandi baru tidak cocok.' });
+      return;
+    }
+
+    setChangingPw(true);
+    try {
+      const res = await fetch('/api/teacher-auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'change_password',
+          currentPassword: oldPwInput,
+          newPassword: newPwInput,
+          confirmNewPassword: confirmNewPwInput,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setChangePwMsg({ type: 'err', text: data.message || 'Gagal mengganti kata sandi.' });
+        return;
+      }
+
+      sound.playTriumph();
+      setOldPwInput('');
+      setNewPwInput('');
+      setConfirmNewPwInput('');
+      setChangePwMsg({ type: 'ok', text: 'Kata sandi akun berhasil diperbarui!' });
+    } catch {
+      setChangePwMsg({ type: 'err', text: 'Gagal menghubungi server.' });
+    } finally {
+      setChangingPw(false);
+    }
   };
 
   const validateCustomList = (list: TeacherCustomQuestion[]): string | null => {
@@ -518,17 +515,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setErrorMsg(null);
     setDbUnconfigured(false);
     try {
-      localStorage.setItem(TEACHER_NAME_KEY, teacherName.trim());
       const res = await fetch('/api/assignments', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-teacher-pin': teacherPin,
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: title.trim(),
           teacherName: teacherName.trim(),
-          teacherPin,
           difficulty,
           operation,
           questionCount: finalCount,
@@ -541,8 +534,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         setDbUnconfigured(true);
         return;
       }
-      if (res.status === 401 || res.status === 403) {
-        handleInvalidPinSession(data.message);
+      if (res.status === 401) {
+        handleSessionExpired(data.message);
         return;
       }
       if (!res.ok) {
@@ -568,11 +561,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     try {
       const res = await fetch(`/api/assignments?code=${encodeURIComponent(code)}`, {
         method: 'DELETE',
-        headers: { 'x-teacher-pin': teacherPin },
+        credentials: 'same-origin',
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         const d = await res.json();
-        handleInvalidPinSession(d.message);
+        handleSessionExpired(d.message);
         return;
       }
       if (res.ok) {
@@ -615,23 +608,23 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   };
 
   // =========================================================================
-  // LOADING GATE
+  // 1. LOADING VIEW
   // =========================================================================
-  if (authStatus === 'loading') {
+  if (authView === 'loading') {
     return (
       <div className="w-full max-w-md mx-auto my-6 p-8 bg-white rounded-3xl border-2 border-slate-200 border-b-4 text-center space-y-3">
         <div className="w-10 h-10 mx-auto rounded-full border-4 border-sky-200 border-t-[#1CB0F6] animate-spin" />
         <p className="font-fun text-sm font-black text-slate-700">
-          Memeriksa kunci keamanan Mode Guru...
+          Memeriksa sesi akun Guru...
         </p>
       </div>
     );
   }
 
   // =========================================================================
-  // DB UNCONFIGURED GATE
+  // 2. DB UNCONFIGURED VIEW
   // =========================================================================
-  if (authStatus === 'db_unconfigured' && !teacherPin) {
+  if (authView === 'db_unconfigured') {
     return (
       <div className="w-full max-w-lg mx-auto my-6 p-6 bg-white rounded-3xl border-2 border-amber-300 border-b-4 space-y-4">
         <div className="flex items-start gap-3">
@@ -639,7 +632,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <div className="space-y-1 text-xs sm:text-sm text-amber-950">
             <h2 className="font-fun text-lg font-black">Database Neon Postgres Belum Terhubung</h2>
             <p className="font-semibold">
-              Hubungkan Neon Postgres pada proyek Vercel Anda agar Mode Guru dapat menyimpan PIN terkunci, paket tugas, dan nilai siswa secara aman.
+              Hubungkan Neon Postgres pada proyek Vercel Anda agar akun guru, soal custom, dan nilai siswa tersimpan aman.
             </p>
           </div>
         </div>
@@ -659,173 +652,240 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   }
 
   // =========================================================================
-  // FIRST-TIME SETUP GATE (ONLY SHOWN ONCE WHEN NO PIN IN DB)
+  // 3. MULTI-TEACHER LOGIN & REGISTER GATE
   // =========================================================================
-  if (authStatus === 'needs_setup' && !teacherPin) {
+  if (authView === 'auth' || !teacher) {
     return (
-      <div className="w-full max-w-md mx-auto my-4 p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4 space-y-5">
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
-            <ShieldCheck className="w-7 h-7" />
-          </div>
-          <span className="inline-block px-3 py-0.5 rounded-full bg-amber-100 text-amber-900 font-fun text-[11px] font-black">
-            Pengaturan Awal — Hanya 1 Kali
-          </span>
-          <h2 className="font-fun text-xl sm:text-2xl font-black text-slate-800">
-            Atur PIN Rahasia Guru
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 font-semibold leading-relaxed">
-            PIN ini akan mengunci akses Dashboard Guru secara permanen di server agar siswa tidak bisa masuk atau membuat PIN sendiri. Catat baik-baik PIN Anda!
-          </p>
-        </div>
-
-        <form onSubmit={handleFirstTimeSetup} className="space-y-3.5">
-          <div>
-            <label className="block font-fun text-xs font-black text-slate-700 mb-1">
-              Nama Guru
-            </label>
-            <input
-              type="text"
-              value={setupName}
-              onChange={(e) => setSetupName(e.target.value)}
-              maxLength={50}
-              placeholder="Contoh: Pak Umar / Ibu Rina"
-              className="w-full min-h-[46px] px-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block font-fun text-xs font-black text-slate-700 mb-1">
-              Buat PIN Rahasia (6–24 karakter) *
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  setErrorMsg(null);
-                }}
-                maxLength={24}
-                placeholder="Minimal 6 angka/huruf"
-                className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
-                autoFocus
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-fun text-xs font-black text-slate-700 mb-1">
-              Ulangi PIN Rahasia *
-            </label>
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                value={setupConfirmPin}
-                onChange={(e) => {
-                  setSetupConfirmPin(e.target.value);
-                  setErrorMsg(null);
-                }}
-                maxLength={24}
-                placeholder="Ketik ulang PIN yang sama"
-                className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
-              />
-            </div>
-          </div>
-
-          {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
-
-          <button
-            type="submit"
-            disabled={authSubmitting}
-            className="w-full min-h-[50px] py-3 px-6 bg-[#58CC02] hover:bg-[#4FB802] disabled:opacity-60 border-b-4 border-[#46A302] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
-          >
-            {authSubmitting ? 'MENGUNCI PIN...' : 'SIMPAN & KUNCI PIN GURU'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              sound.playPop();
-              onBackToStudentMode();
-            }}
-            className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Mode Siswa</span>
-          </button>
-        </form>
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // LOCKED LOGIN GATE (ONLY EXISTING TEACHER PIN CAN ENTER)
-  // =========================================================================
-  if (!teacherPin) {
-    return (
-      <div className="w-full max-w-md mx-auto my-4 p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4 space-y-5">
+      <div className="w-full max-w-md mx-auto my-4 p-5 sm:p-6 bg-white rounded-3xl border-2 border-slate-200 border-b-4 space-y-5">
         <div className="text-center space-y-2">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-sky-100 text-[#1CB0F6] flex items-center justify-center">
-            <Lock className="w-7 h-7" />
+            <GraduationCap className="w-7 h-7" />
           </div>
           <h2 className="font-fun text-2xl font-black text-slate-800">
-            Mode Guru Terkunci
+            Portal Akun Guru
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 font-semibold leading-relaxed">
-            Khusus Guru. Masukkan PIN resmi yang sudah terdaftar di server untuk mengelola soal &amp; melihat nilai kelas.
+            Setiap guru memiliki dashboard, bank soal custom, link tugas, dan daftar nilai siswanya sendiri.
           </p>
         </div>
 
-        <form onSubmit={handlePinLogin} className="space-y-3.5">
-          <div>
-            <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
-              Masukkan PIN Guru
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  setErrorMsg(null);
-                }}
-                maxLength={24}
-                placeholder="Masukkan PIN Guru"
-                className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm text-slate-800"
-                autoFocus
-              />
-            </div>
-            {errorMsg && <p className="text-xs font-bold text-rose-600 mt-1.5">{errorMsg}</p>}
-          </div>
-
+        {/* Switcher Masuk vs Daftar Guru Baru */}
+        <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-2xl border-2 border-slate-200 gap-1">
           <button
-            type="submit"
-            disabled={authSubmitting}
-            className="w-full min-h-[50px] py-3 px-6 bg-[#1CB0F6] hover:bg-[#149EE0] disabled:opacity-60 border-b-4 border-[#0284C7] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              setAuthTab('login');
+              setErrorMsg(null);
+            }}
+            className={`min-h-[42px] rounded-xl font-fun font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              authTab === 'login'
+                ? 'bg-white text-[#1CB0F6] shadow-2xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
           >
-            {authSubmitting ? 'MEMERIKSA PIN...' : 'MASUK DASHBOARD GURU'}
+            <LogIn className="w-4 h-4" />
+            <span>Masuk</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
               sound.playPop();
-              onBackToStudentMode();
+              setAuthTab('register');
+              setErrorMsg(null);
             }}
-            className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center justify-center gap-1 cursor-pointer"
+            className={`min-h-[42px] rounded-xl font-fun font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+              authTab === 'register'
+                ? 'bg-white text-[#58CC02] shadow-2xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Mode Siswa</span>
+            <UserPlus className="w-4 h-4" />
+            <span>Daftar Guru Baru</span>
           </button>
-        </form>
+        </div>
+
+        {authTab === 'login' ? (
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <div>
+              <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                Email Guru *
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  value={loginEmail}
+                  onChange={(e) => {
+                    setLoginEmail(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  placeholder="guru@sekolah.sch.id"
+                  className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                Kata Sandi *
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => {
+                    setLoginPassword(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  placeholder="Masukkan kata sandi"
+                  className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
+                />
+              </div>
+            </div>
+
+            {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
+
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full min-h-[50px] py-3 px-6 bg-[#1CB0F6] hover:bg-[#149EE0] disabled:opacity-60 border-b-4 border-[#0284C7] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
+            >
+              {authSubmitting ? 'MEMERIKSA AKUN...' : 'MASUK KE DASHBOARD GURU'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleRegister} className="space-y-3">
+            <div>
+              <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                Nama Lengkap Guru *
+              </label>
+              <input
+                type="text"
+                value={regName}
+                onChange={(e) => {
+                  setRegName(e.target.value);
+                  setErrorMsg(null);
+                }}
+                maxLength={60}
+                placeholder="Contoh: Ibu Rina / Pak Umar"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                Asal Sekolah <span className="text-slate-400 font-semibold">(Opsional)</span>
+              </label>
+              <div className="relative">
+                <School className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={regSchool}
+                  onChange={(e) => setRegSchool(e.target.value)}
+                  maxLength={80}
+                  placeholder="Contoh: SDN 01 Harapan"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                Email Guru *
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  value={regEmail}
+                  onChange={(e) => {
+                    setRegEmail(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  maxLength={120}
+                  placeholder="nama@sekolah.sch.id"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                  Kata Sandi (min. 6) *
+                </label>
+                <input
+                  type="password"
+                  value={regPassword}
+                  onChange={(e) => {
+                    setRegPassword(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  maxLength={64}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-fun text-xs font-black text-slate-700 mb-1">
+                  Ulangi Sandi *
+                </label>
+                <input
+                  type="password"
+                  value={regConfirmPassword}
+                  onChange={(e) => {
+                    setRegConfirmPassword(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  maxLength={64}
+                  placeholder="Ketik ulang"
+                  className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-[11px] font-semibold text-emerald-900">
+              <ShieldCheck className="w-4 h-4 text-[#58CC02] shrink-0 mt-0.5" />
+              <span>
+                Setiap guru memiliki dashboard, soal custom, dan data nilai siswa yang terpisah sepenuhnya dari akun guru lain.
+              </span>
+            </div>
+
+            {errorMsg && <p className="text-xs font-bold text-rose-600">{errorMsg}</p>}
+
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full min-h-[50px] py-3 px-6 bg-[#58CC02] hover:bg-[#4FB802] disabled:opacity-60 border-b-4 border-[#46A302] active:border-b-0 active:translate-y-1 text-white font-fun font-black text-sm sm:text-base rounded-2xl cursor-pointer transition-all"
+            >
+              {authSubmitting ? 'MENDAFTARKAN AKUN...' : 'BUAT AKUN & MASUK'}
+            </button>
+          </form>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            sound.playPop();
+            onBackToStudentMode();
+          }}
+          className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center justify-center gap-1 cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali ke Mode Siswa</span>
+        </button>
       </div>
     );
   }
 
+  // =========================================================================
+  // 4. AUTHENTICATED TEACHER DASHBOARD
+  // =========================================================================
   const selectedAssignment = assignments.find((a) => a.code === selectedCode) || null;
   const effectiveMixedCount =
     questionSource === 'mixed' ? Math.max(customQuestions.length, questionCount) : questionCount;
@@ -843,7 +903,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
               Dashboard Guru
             </h2>
             <p className="text-xs text-slate-500 font-semibold">
-              Buat tugas soal otomatis maupun soal custom, lalu pantau hasil siswa.
+              <strong className="text-slate-700">{teacher.name}</strong>
+              {' · '}
+              {teacher.schoolName ? teacher.schoolName : teacher.email}
             </p>
           </div>
         </div>
@@ -863,7 +925,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             }`}
           >
             <ClipboardList className="w-4 h-4" />
-            <span>Daftar Tugas ({assignments.length})</span>
+            <span>Tugas Saya ({assignments.length})</span>
           </button>
 
           <button
@@ -881,31 +943,29 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <span>Buat Tugas</span>
           </button>
 
-          {!lockedByEnv && (
-            <button
-              type="button"
-              onClick={() => {
-                sound.playPop();
-                setShowChangePinPanel((prev) => !prev);
-                setChangePinMsg(null);
-              }}
-              className={`min-h-[42px] px-3 py-2 rounded-2xl border-2 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer ${
-                showChangePinPanel
-                  ? 'bg-amber-50 border-amber-300 text-amber-800'
-                  : 'bg-slate-50 hover:bg-amber-50 border-slate-200 hover:border-amber-200 text-slate-600'
-              }`}
-              title="Ubah PIN Guru"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span className="hidden sm:inline">Ubah PIN</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playPop();
+              setShowChangePwPanel((prev) => !prev);
+              setChangePwMsg(null);
+            }}
+            className={`min-h-[42px] px-3 py-2 rounded-2xl border-2 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer ${
+              showChangePwPanel
+                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                : 'bg-slate-50 hover:bg-amber-50 border-slate-200 hover:border-amber-200 text-slate-600'
+            }`}
+            title="Ubah Kata Sandi"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span className="hidden sm:inline">Ubah Sandi</span>
+          </button>
 
           <button
             type="button"
-            onClick={handleLogoutPin}
+            onClick={handleLogout}
             className="min-h-[42px] px-3 py-2 rounded-2xl bg-slate-50 hover:bg-rose-50 border-2 border-slate-200 hover:border-rose-200 text-slate-500 hover:text-rose-600 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer"
-            title="Keluar dari Mode Guru"
+            title="Keluar dari Akun Guru"
           >
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Keluar</span>
@@ -913,20 +973,20 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         </div>
       </div>
 
-      {/* Inline Authenticated Change PIN Panel */}
-      {showChangePinPanel && !lockedByEnv && (
+      {/* Inline Change Password Panel */}
+      {showChangePwPanel && (
         <form
-          onSubmit={handleChangePin}
+          onSubmit={handleChangePassword}
           className="bg-white rounded-3xl p-4 sm:p-5 border-2 border-amber-200 border-b-4 space-y-3"
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-fun text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
               <KeyRound className="w-4 h-4 text-amber-600" />
-              <span>Ganti PIN Guru (Perlu Verifikasi PIN Lama)</span>
+              <span>Ganti Kata Sandi ({teacher.email})</span>
             </h3>
             <button
               type="button"
-              onClick={() => setShowChangePinPanel(false)}
+              onClick={() => setShowChangePwPanel(false)}
               className="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
             >
               Tutup
@@ -936,50 +996,50 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <input
               type="password"
-              value={oldPinInput}
-              onChange={(e) => setOldPinInput(e.target.value)}
-              placeholder="PIN Lama *"
-              maxLength={24}
+              value={oldPwInput}
+              onChange={(e) => setOldPwInput(e.target.value)}
+              placeholder="Kata Sandi Lama *"
+              maxLength={64}
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-amber-400 focus:bg-white focus:outline-hidden text-xs font-bold"
             />
             <input
               type="password"
-              value={newPinInput}
-              onChange={(e) => setNewPinInput(e.target.value)}
-              placeholder="PIN Baru (min 6 karakter) *"
-              maxLength={24}
+              value={newPwInput}
+              onChange={(e) => setNewPwInput(e.target.value)}
+              placeholder="Kata Sandi Baru (min 6) *"
+              maxLength={64}
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-amber-400 focus:bg-white focus:outline-hidden text-xs font-bold"
             />
             <input
               type="password"
-              value={confirmNewPinInput}
-              onChange={(e) => setConfirmNewPinInput(e.target.value)}
-              placeholder="Ulangi PIN Baru *"
-              maxLength={24}
+              value={confirmNewPwInput}
+              onChange={(e) => setConfirmNewPwInput(e.target.value)}
+              placeholder="Ulangi Kata Sandi Baru *"
+              maxLength={64}
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-amber-400 focus:bg-white focus:outline-hidden text-xs font-bold"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {changePinMsg ? (
+            {changePwMsg ? (
               <p
                 className={`text-xs font-bold ${
-                  changePinMsg.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                  changePwMsg.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
                 }`}
               >
-                {changePinMsg.text}
+                {changePwMsg.text}
               </p>
             ) : (
               <span className="text-[11px] font-semibold text-slate-400">
-                Daftar tugas lama Anda tetap aman tersimpan setelah ganti PIN.
+                Daftar tugas dan nilai siswa di akun ini tetap tersimpan aman.
               </span>
             )}
             <button
               type="submit"
-              disabled={changingPin}
+              disabled={changingPw}
               className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-fun font-black text-xs cursor-pointer disabled:opacity-50"
             >
-              {changingPin ? 'Menyimpan...' : 'Simpan PIN Baru'}
+              {changingPw ? 'Menyimpan...' : 'Simpan Sandi Baru'}
             </button>
           </div>
         </form>
@@ -1085,7 +1145,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 </div>
                 <div>
                   <label className="block font-fun text-xs font-black text-slate-700 mb-1.5">
-                    Nama Guru *
+                    Nama Guru yang Tampil ke Siswa *
                   </label>
                   <input
                     type="text"
@@ -1251,11 +1311,11 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <div className="lg:col-span-5 bg-white rounded-3xl p-4 sm:p-5 border-2 border-slate-200 border-b-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-fun text-base font-black text-slate-800">
-                Daftar Tugas Kelas
+                Daftar Tugas Saya
               </h3>
               <button
                 type="button"
-                onClick={() => fetchAssignments(teacherPin)}
+                onClick={fetchAssignments}
                 className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border-2 border-slate-200 text-slate-500 cursor-pointer"
                 title="Muat Ulang"
               >
@@ -1266,7 +1326,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             {assignments.length === 0 && !loadingList ? (
               <div className="p-6 text-center bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 space-y-2">
                 <p className="font-fun text-sm font-black text-slate-600">
-                  Belum ada tugas dibuat
+                  Belum ada tugas di akun Anda
                 </p>
                 <p className="text-xs text-slate-400 font-semibold">
                   Klik tombol &ldquo;Buat Tugas&rdquo; untuk membuat link latihan pertama kelas Anda.
@@ -1402,7 +1462,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => fetchSubmissions(selectedAssignment.code, teacherPin)}
+                      onClick={() => fetchSubmissions(selectedAssignment.code)}
                       className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border-2 border-slate-200 text-slate-600 font-fun font-bold text-xs flex items-center gap-1 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingDetail ? 'animate-spin' : ''}`} />

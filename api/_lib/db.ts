@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 
 export class DatabaseNotConfiguredError extends Error {
@@ -10,6 +10,9 @@ export class DatabaseNotConfiguredError extends Error {
 
 let cachedSql: ReturnType<typeof neon> | null = null;
 let schemaInitialized = false;
+
+export const SESSION_COOKIE_NAME = 'teacher_session';
+const SESSION_MAX_AGE_SECONDS = 14 * 24 * 60 * 60; // 14 days
 
 export function getSql() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -27,13 +30,29 @@ export async function ensureSchema() {
   if (schemaInitialized) return sql;
 
   await sql`
-    CREATE TABLE IF NOT EXISTS teacher_settings (
-      id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-      pin_hash TEXT NOT NULL,
-      teacher_name TEXT NOT NULL DEFAULT 'Guru',
+    CREATE TABLE IF NOT EXISTS teachers (
+      id SERIAL PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      school_name TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS teacher_sessions (
+      token_hash TEXT PRIMARY KEY,
+      teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_teacher_sessions_teacher_id
+    ON teacher_sessions (teacher_id)
   `;
 
   await sql`
@@ -41,7 +60,8 @@ export async function ensureSchema() {
       code TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       teacher_name TEXT NOT NULL,
-      teacher_pin_hash TEXT NOT NULL,
+      teacher_pin_hash TEXT NOT NULL DEFAULT '',
+      teacher_id INTEGER REFERENCES teachers(id) ON DELETE CASCADE,
       difficulty TEXT NOT NULL,
       operation TEXT NOT NULL,
       question_count INTEGER NOT NULL DEFAULT 10,
@@ -54,6 +74,21 @@ export async function ensureSchema() {
   await sql`
     ALTER TABLE teacher_assignments
     ADD COLUMN IF NOT EXISTS custom_questions JSONB NOT NULL DEFAULT '[]'::jsonb
+  `;
+
+  await sql`
+    ALTER TABLE teacher_assignments
+    ADD COLUMN IF NOT EXISTS teacher_id INTEGER REFERENCES teachers(id) ON DELETE CASCADE
+  `;
+
+  await sql`
+    ALTER TABLE teacher_assignments
+    ALTER COLUMN teacher_pin_hash SET DEFAULT ''
+  `;
+
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_assignments_teacher_id
+    ON teacher_assignments (teacher_id, created_at DESC)
   `;
 
   await sql`
@@ -82,113 +117,146 @@ export async function ensureSchema() {
   return sql;
 }
 
-export function hashTeacherPin(pin: string): string {
-  const salt = process.env.TEACHER_PIN_SALT || 'petualangan-matematika-cilik-v1';
-  return createHash('sha256').update(`${salt}:${pin.trim()}`).digest('hex');
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
 }
 
-export function safeHashEquals(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
+export function verifyPassword(password: string, stored: string): boolean {
+  if (!password || !stored || !stored.includes(':')) return false;
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, storedHash] = parts;
+  if (!salt || !storedHash || !/^[0-9a-f]+$/i.test(storedHash)) return false;
+
+  try {
+    const derived = scryptSync(password, salt, 64);
+    const storedBuf = Buffer.from(storedHash, 'hex');
+    if (derived.length !== storedBuf.length) return false;
+    return timingSafeEqual(derived, storedBuf);
+  } catch {
+    return false;
+  }
 }
 
-export interface TeacherAuthStatus {
-  configured: boolean;
-  lockedByEnv: boolean;
-  pinHash: string | null;
-  teacherName: string;
+export function hashSessionToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
-export async function getTeacherAuthStatus(
-  sql: ReturnType<typeof neon>
-): Promise<TeacherAuthStatus> {
-  const envPin = process.env.TEACHER_ACCESS_PIN?.trim();
-  if (envPin && envPin.length >= 4) {
-    return {
-      configured: true,
-      lockedByEnv: true,
-      pinHash: hashTeacherPin(envPin),
-      teacherName: 'Guru',
-    };
+function isSecureRequest(request: Request): boolean {
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  return (
+    request.url.startsWith('https://') ||
+    forwardedProto === 'https'
+  );
+}
+
+export function createSessionCookieHeader(token: string, request: Request): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${token}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
+  ];
+  if (isSecureRequest(request)) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+export function clearSessionCookieHeader(request: Request): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    'Max-Age=0',
+  ];
+  if (isSecureRequest(request)) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+export function extractSessionToken(request: Request): string | null {
+  const cookieHeader = request.headers.get('cookie');
+  if (cookieHeader) {
+    const cookies = cookieHeader.split(';');
+    for (const part of cookies) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      const name = part.slice(0, idx).trim();
+      if (name === SESSION_COOKIE_NAME) {
+        const value = part.slice(idx + 1).trim();
+        if (value) return value;
+      }
+    }
   }
 
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+
+  return null;
+}
+
+export async function createTeacherSession(
+  sql: ReturnType<typeof neon>,
+  teacherId: number
+): Promise<string> {
+  const rawToken = randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+
+  await sql`
+    DELETE FROM teacher_sessions
+    WHERE teacher_id = ${teacherId} AND expires_at <= NOW()
+  `;
+
+  await sql`
+    INSERT INTO teacher_sessions (token_hash, teacher_id, expires_at)
+    VALUES (${tokenHash}, ${teacherId}, NOW() + INTERVAL '14 days')
+  `;
+
+  return rawToken;
+}
+
+export interface AuthenticatedTeacher {
+  id: number;
+  email: string;
+  name: string;
+  schoolName: string;
+  tokenHash: string;
+}
+
+export async function getAuthenticatedTeacher(
+  sql: ReturnType<typeof neon>,
+  request: Request
+): Promise<AuthenticatedTeacher | null> {
+  const rawToken = extractSessionToken(request);
+  if (!rawToken) return null;
+
+  const tokenHash = hashSessionToken(rawToken);
   const rows = (await sql`
-    SELECT pin_hash, teacher_name
-    FROM teacher_settings
-    WHERE id = 1
+    SELECT t.id, t.email, t.name, t.school_name
+    FROM teacher_sessions s
+    JOIN teachers t ON t.id = s.teacher_id
+    WHERE s.token_hash = ${tokenHash} AND s.expires_at > NOW()
     LIMIT 1
   `) as Record<string, unknown>[];
 
-  if (rows.length === 0) {
-    return {
-      configured: false,
-      lockedByEnv: false,
-      pinHash: null,
-      teacherName: 'Guru',
-    };
-  }
+  if (rows.length === 0) return null;
 
+  const row = rows[0];
   return {
-    configured: true,
-    lockedByEnv: false,
-    pinHash: String(rows[0].pin_hash),
-    teacherName: String(rows[0].teacher_name || 'Guru'),
-  };
-}
-
-export type TeacherPinVerification =
-  | {
-      ok: true;
-      teacherName: string;
-      lockedByEnv: boolean;
-    }
-  | {
-      ok: false;
-      statusCode: 401 | 403;
-      error: 'PIN_NOT_CONFIGURED' | 'PIN_REQUIRED' | 'INVALID_PIN';
-      message: string;
-    };
-
-export async function verifyTeacherPin(
-  sql: ReturnType<typeof neon>,
-  pin: string | null | undefined
-): Promise<TeacherPinVerification> {
-  const status = await getTeacherAuthStatus(sql);
-  if (!status.configured || !status.pinHash) {
-    return {
-      ok: false,
-      statusCode: 403,
-      error: 'PIN_NOT_CONFIGURED',
-      message: 'PIN Guru belum diatur. Buka Mode Guru untuk pengaturan awal.',
-    };
-  }
-
-  const cleaned = (pin || '').trim();
-  if (cleaned.length < 4) {
-    return {
-      ok: false,
-      statusCode: 401,
-      error: 'PIN_REQUIRED',
-      message: 'Masukkan PIN Guru yang benar.',
-    };
-  }
-
-  const candidateHash = hashTeacherPin(cleaned);
-  if (!safeHashEquals(candidateHash, status.pinHash)) {
-    return {
-      ok: false,
-      statusCode: 401,
-      error: 'INVALID_PIN',
-      message: 'PIN Guru salah! Hanya guru yang dapat mengakses halaman ini.',
-    };
-  }
-
-  return {
-    ok: true,
-    teacherName: status.teacherName,
-    lockedByEnv: status.lockedByEnv,
+    id: Number(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    schoolName: String(row.school_name || ''),
+    tokenHash,
   };
 }
 
@@ -201,11 +269,16 @@ export function generateAssignmentCode(): string {
   return `MTK-${suffix}`;
 }
 
-export function jsonResponse(body: unknown, status: number = 200): Response {
+export function jsonResponse(
+  body: unknown,
+  status: number = 200,
+  extraHeaders?: Record<string, string>
+): Response {
   return Response.json(body, {
     status,
     headers: {
       'Cache-Control': 'no-store',
+      ...(extraHeaders || {}),
     },
   });
 }

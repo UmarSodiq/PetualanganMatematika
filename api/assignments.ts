@@ -3,9 +3,8 @@ import {
   DatabaseNotConfiguredError,
   ensureSchema,
   generateAssignmentCode,
-  hashTeacherPin,
+  getAuthenticatedTeacher,
   jsonResponse,
-  verifyTeacherPin,
 } from './_lib/db.js';
 
 interface SanitizedCustomQuestion {
@@ -142,12 +141,11 @@ export async function GET(request: Request): Promise<Response> {
   const startedAt = performance.now();
   const url = new URL(request.url);
   const code = url.searchParams.get('code')?.trim().toUpperCase();
-  const teacherPin = request.headers.get('x-teacher-pin')?.trim();
 
   try {
     const sql = await ensureSchema();
 
-    // Public student lookup by assignment code
+    // Public student lookup by assignment code (?tugas=CODE)
     if (code) {
       const rows = (await sql`
         SELECT code, title, teacher_name, difficulty, operation, question_count, is_time_attack, custom_questions, created_at
@@ -178,11 +176,14 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
 
-    // Teacher list of assignments guarded by locked PIN
-    const auth = await verifyTeacherPin(sql, teacherPin);
-    if (!auth.ok) {
-      metric('assignments.listed', 1, { outcome: auth.error });
-      return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
+    // Teacher list of assignments isolated strictly to authenticated teacher account
+    const teacher = await getAuthenticatedTeacher(sql, request);
+    if (!teacher) {
+      metric('assignments.listed', 1, { outcome: 'unauthorized' });
+      return jsonResponse(
+        { error: 'AUTH_REQUIRED', message: 'Silakan masuk dengan akun guru Anda terlebih dahulu.' },
+        401
+      );
     }
 
     const rows = (await sql`
@@ -200,9 +201,10 @@ export async function GET(request: Request): Promise<Response> {
         COALESCE(ROUND(AVG(s.accuracy))::int, 0) AS avg_accuracy
       FROM teacher_assignments a
       LEFT JOIN assignment_submissions s ON s.assignment_code = a.code
+      WHERE a.teacher_id = ${teacher.id}
       GROUP BY a.code
       ORDER BY a.created_at DESC
-      LIMIT 50
+      LIMIT 100
     `) as Record<string, unknown>[];
 
     metric('assignments.listed', 1, { outcome: 'success' });
@@ -238,11 +240,19 @@ export async function POST(request: Request): Promise<Response> {
   const startedAt = performance.now();
 
   try {
+    const sql = await ensureSchema();
+    const teacher = await getAuthenticatedTeacher(sql, request);
+    if (!teacher) {
+      metric('assignments.created', 1, { outcome: 'unauthorized' });
+      return jsonResponse(
+        { error: 'AUTH_REQUIRED', message: 'Silakan masuk dengan akun guru Anda terlebih dahulu.' },
+        401
+      );
+    }
+
     const body = (await request.json()) as Record<string, unknown>;
     const title = String(body.title || '').trim().slice(0, 80);
-    const teacherName = String(body.teacherName || '').trim().slice(0, 50);
-    const headerPin = request.headers.get('x-teacher-pin')?.trim();
-    const teacherPin = String(body.teacherPin || headerPin || '').trim();
+    const teacherName = String(body.teacherName || teacher.name || '').trim().slice(0, 50);
     const difficulty = String(body.difficulty || 'kelas3_4');
     const operation = String(body.operation || 'campur');
 
@@ -269,14 +279,6 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse({ error: 'VALIDATION_ERROR', message: 'Pilihan kelas atau topik tidak valid.' }, 400);
     }
 
-    const sql = await ensureSchema();
-    const auth = await verifyTeacherPin(sql, teacherPin);
-    if (!auth.ok) {
-      metric('assignments.created', 1, { outcome: auth.error });
-      return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
-    }
-
-    const pinHash = hashTeacherPin(teacherPin);
     let code = generateAssignmentCode();
     for (let attempt = 0; attempt < 5; attempt++) {
       const existing = (await sql`SELECT code FROM teacher_assignments WHERE code = ${code} LIMIT 1`) as Record<
@@ -289,10 +291,10 @@ export async function POST(request: Request): Promise<Response> {
 
     const inserted = (await sql`
       INSERT INTO teacher_assignments (
-        code, title, teacher_name, teacher_pin_hash, difficulty, operation, question_count, is_time_attack, custom_questions
+        code, title, teacher_name, teacher_pin_hash, teacher_id, difficulty, operation, question_count, is_time_attack, custom_questions
       )
       VALUES (
-        ${code}, ${title}, ${teacherName}, ${pinHash}, ${difficulty}, ${operation}, ${questionCount}, ${isTimeAttack}, ${JSON.stringify(customQuestions)}::jsonb
+        ${code}, ${title}, ${teacherName}, '', ${teacher.id}, ${difficulty}, ${operation}, ${questionCount}, ${isTimeAttack}, ${JSON.stringify(customQuestions)}::jsonb
       )
       RETURNING code, title, teacher_name, difficulty, operation, question_count, is_time_attack, custom_questions, created_at
     `) as Record<string, unknown>[];
@@ -343,7 +345,6 @@ export async function DELETE(request: Request): Promise<Response> {
   const startedAt = performance.now();
   const url = new URL(request.url);
   const code = url.searchParams.get('code')?.trim().toUpperCase();
-  const teacherPin = request.headers.get('x-teacher-pin')?.trim();
 
   if (!code) {
     return jsonResponse({ error: 'VALIDATION_ERROR', message: 'Kode tugas diperlukan.' }, 400);
@@ -351,21 +352,27 @@ export async function DELETE(request: Request): Promise<Response> {
 
   try {
     const sql = await ensureSchema();
-    const auth = await verifyTeacherPin(sql, teacherPin);
-    if (!auth.ok) {
-      metric('assignments.deleted', 1, { outcome: auth.error });
-      return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
+    const teacher = await getAuthenticatedTeacher(sql, request);
+    if (!teacher) {
+      metric('assignments.deleted', 1, { outcome: 'unauthorized' });
+      return jsonResponse(
+        { error: 'AUTH_REQUIRED', message: 'Silakan masuk dengan akun guru Anda.' },
+        401
+      );
     }
 
     const deleted = (await sql`
       DELETE FROM teacher_assignments
-      WHERE code = ${code}
+      WHERE code = ${code} AND teacher_id = ${teacher.id}
       RETURNING code
     `) as Record<string, unknown>[];
 
     if (deleted.length === 0) {
-      metric('assignments.deleted', 1, { outcome: 'not_found' });
-      return jsonResponse({ error: 'NOT_FOUND', message: 'Tugas tidak ditemukan.' }, 404);
+      metric('assignments.deleted', 1, { outcome: 'not_found_or_forbidden' });
+      return jsonResponse(
+        { error: 'NOT_FOUND', message: 'Tugas tidak ditemukan atau bukan milik akun Anda.' },
+        404
+      );
     }
 
     metric('assignments.deleted', 1, { outcome: 'success' });

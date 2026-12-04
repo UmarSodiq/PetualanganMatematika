@@ -1,23 +1,40 @@
 import { metric } from '@vercel/functions';
 import {
+  clearSessionCookieHeader,
+  createSessionCookieHeader,
+  createTeacherSession,
   DatabaseNotConfiguredError,
   ensureSchema,
-  getTeacherAuthStatus,
-  hashTeacherPin,
+  extractSessionToken,
+  getAuthenticatedTeacher,
+  hashPassword,
+  hashSessionToken,
   jsonResponse,
-  verifyTeacherPin,
+  verifyPassword,
 } from './_lib/db.js';
 
-export async function GET(): Promise<Response> {
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function GET(request: Request): Promise<Response> {
   const startedAt = performance.now();
   try {
     const sql = await ensureSchema();
-    const status = await getTeacherAuthStatus(sql);
-    metric('teacher.auth_status', 1, { configured: String(status.configured) });
+    const teacher = await getAuthenticatedTeacher(sql, request);
+
+    metric('teacher.auth_status', 1, { authenticated: String(Boolean(teacher)) });
+
+    if (!teacher) {
+      return jsonResponse({ authenticated: false, teacher: null });
+    }
+
     return jsonResponse({
-      configured: status.configured,
-      lockedByEnv: status.lockedByEnv,
-      teacherName: status.teacherName,
+      authenticated: true,
+      teacher: {
+        id: teacher.id,
+        email: teacher.email,
+        name: teacher.name,
+        schoolName: teacher.schoolName,
+      },
     });
   } catch (error) {
     if (error instanceof DatabaseNotConfiguredError) {
@@ -26,7 +43,7 @@ export async function GET(): Promise<Response> {
     }
     console.error('[api/teacher-auth GET]', error);
     metric('teacher.auth_status', 1, { outcome: 'error' });
-    return jsonResponse({ error: 'INTERNAL_ERROR', message: 'Gagal memeriksa status PIN Guru.' }, 500);
+    return jsonResponse({ error: 'INTERNAL_ERROR', message: 'Gagal memeriksa sesi login guru.' }, 500);
   } finally {
     metric('teacher_auth.duration_ms', performance.now() - startedAt, { method: 'GET' });
   }
@@ -41,118 +58,196 @@ export async function POST(request: Request): Promise<Response> {
     action = String(body.action || '').trim();
     const sql = await ensureSchema();
 
-    if (action === 'setup') {
-      const status = await getTeacherAuthStatus(sql);
-      if (status.configured || status.lockedByEnv) {
-        metric('teacher.auth_action', 1, { action: 'setup', outcome: 'already_configured' });
+    if (action === 'register') {
+      const name = String(body.name || '').trim().slice(0, 60);
+      const schoolName = String(body.schoolName || '').trim().slice(0, 80);
+      const email = String(body.email || '').trim().toLowerCase().slice(0, 120);
+      const password = String(body.password || '');
+      const confirmPassword = String(body.confirmPassword || '');
+
+      if (name.length < 2) {
         return jsonResponse(
-          {
-            error: 'ALREADY_CONFIGURED',
-            message: 'PIN Guru sudah dikunci sebelumnya dan tidak bisa ditimpa.',
-          },
+          { error: 'VALIDATION_ERROR', message: 'Nama guru minimal 2 karakter.' },
+          400
+        );
+      }
+      if (!email || !EMAIL_REGEX.test(email)) {
+        return jsonResponse(
+          { error: 'VALIDATION_ERROR', message: 'Format alamat email tidak valid.' },
+          400
+        );
+      }
+      if (password.length < 6 || password.length > 64) {
+        return jsonResponse(
+          { error: 'VALIDATION_ERROR', message: 'Kata sandi harus 6–64 karakter.' },
+          400
+        );
+      }
+      if (password !== confirmPassword) {
+        return jsonResponse(
+          { error: 'VALIDATION_ERROR', message: 'Konfirmasi kata sandi tidak cocok.' },
+          400
+        );
+      }
+
+      const existing = (await sql`
+        SELECT id FROM teachers WHERE email = ${email} LIMIT 1
+      `) as Record<string, unknown>[];
+      if (existing.length > 0) {
+        metric('teacher.auth_action', 1, { action: 'register', outcome: 'email_taken' });
+        return jsonResponse(
+          { error: 'EMAIL_TAKEN', message: 'Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.' },
           409
         );
       }
 
-      const pin = String(body.pin || '').trim();
-      const confirmPin = String(body.confirmPin || '').trim();
-      const teacherName = String(body.teacherName || 'Guru').trim().slice(0, 50) || 'Guru';
-
-      if (pin.length < 6 || pin.length > 24) {
-        return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'PIN Guru harus 6–24 karakter agar aman dari tebakan.' },
-          400
-        );
-      }
-      if (pin !== confirmPin) {
-        return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'Konfirmasi PIN tidak cocok.' },
-          400
-        );
-      }
-
-      const pinHash = hashTeacherPin(pin);
+      const passwordHash = hashPassword(password);
       const inserted = (await sql`
-        INSERT INTO teacher_settings (id, pin_hash, teacher_name)
-        VALUES (1, ${pinHash}, ${teacherName})
-        ON CONFLICT (id) DO NOTHING
-        RETURNING id
+        INSERT INTO teachers (email, name, school_name, password_hash)
+        VALUES (${email}, ${name}, ${schoolName}, ${passwordHash})
+        ON CONFLICT (email) DO NOTHING
+        RETURNING id, email, name, school_name
       `) as Record<string, unknown>[];
 
       if (inserted.length === 0) {
-        metric('teacher.auth_action', 1, { action: 'setup', outcome: 'conflict' });
         return jsonResponse(
-          {
-            error: 'ALREADY_CONFIGURED',
-            message: 'PIN Guru sudah dikunci sebelumnya dan tidak bisa ditimpa.',
-          },
+          { error: 'EMAIL_TAKEN', message: 'Email ini sudah terdaftar. Silakan masuk.' },
           409
         );
       }
 
-      metric('teacher.auth_action', 1, { action: 'setup', outcome: 'success' });
-      return jsonResponse({ ok: true, configured: true, teacherName }, 201);
+      const row = inserted[0];
+      const teacherId = Number(row.id);
+      const sessionToken = await createTeacherSession(sql, teacherId);
+
+      metric('teacher.auth_action', 1, { action: 'register', outcome: 'success' });
+      return jsonResponse(
+        {
+          ok: true,
+          teacher: {
+            id: teacherId,
+            email: String(row.email),
+            name: String(row.name),
+            schoolName: String(row.school_name || ''),
+          },
+        },
+        201,
+        { 'Set-Cookie': createSessionCookieHeader(sessionToken, request) }
+      );
     }
 
     if (action === 'login') {
-      const pin = String(body.pin || '').trim();
-      const auth = await verifyTeacherPin(sql, pin);
-      if (!auth.ok) {
-        metric('teacher.auth_action', 1, { action: 'login', outcome: auth.error });
-        return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
+      const email = String(body.email || '').trim().toLowerCase().slice(0, 120);
+      const password = String(body.password || '');
+
+      if (!email || !password) {
+        return jsonResponse(
+          { error: 'VALIDATION_ERROR', message: 'Email dan kata sandi wajib diisi.' },
+          400
+        );
       }
+
+      const rows = (await sql`
+        SELECT id, email, name, school_name, password_hash
+        FROM teachers
+        WHERE email = ${email}
+        LIMIT 1
+      `) as Record<string, unknown>[];
+
+      if (rows.length === 0 || !verifyPassword(password, String(rows[0].password_hash))) {
+        metric('teacher.auth_action', 1, { action: 'login', outcome: 'invalid_credentials' });
+        return jsonResponse(
+          { error: 'INVALID_CREDENTIALS', message: 'Email atau kata sandi salah.' },
+          401
+        );
+      }
+
+      const row = rows[0];
+      const teacherId = Number(row.id);
+      const sessionToken = await createTeacherSession(sql, teacherId);
 
       metric('teacher.auth_action', 1, { action: 'login', outcome: 'success' });
-      return jsonResponse({
-        ok: true,
-        teacherName: auth.teacherName,
-        lockedByEnv: auth.lockedByEnv,
-      });
+      return jsonResponse(
+        {
+          ok: true,
+          teacher: {
+            id: teacherId,
+            email: String(row.email),
+            name: String(row.name),
+            schoolName: String(row.school_name || ''),
+          },
+        },
+        200,
+        { 'Set-Cookie': createSessionCookieHeader(sessionToken, request) }
+      );
     }
 
-    if (action === 'change') {
-      const status = await getTeacherAuthStatus(sql);
-      if (status.lockedByEnv) {
+    if (action === 'logout') {
+      const rawToken = extractSessionToken(request);
+      if (rawToken) {
+        const tokenHash = hashSessionToken(rawToken);
+        await sql`DELETE FROM teacher_sessions WHERE token_hash = ${tokenHash}`;
+      }
+      metric('teacher.auth_action', 1, { action: 'logout', outcome: 'success' });
+      return jsonResponse(
+        { ok: true },
+        200,
+        { 'Set-Cookie': clearSessionCookieHeader(request) }
+      );
+    }
+
+    if (action === 'change_password') {
+      const teacher = await getAuthenticatedTeacher(sql, request);
+      if (!teacher) {
         return jsonResponse(
-          {
-            error: 'ENV_LOCKED',
-            message: 'PIN dikunci melalui Environment Variable server (TEACHER_ACCESS_PIN).',
-          },
-          403
+          { error: 'AUTH_REQUIRED', message: 'Silakan masuk terlebih dahulu.' },
+          401
         );
       }
 
-      const currentPin = String(body.currentPin || '').trim();
-      const auth = await verifyTeacherPin(sql, currentPin);
-      if (!auth.ok) {
-        metric('teacher.auth_action', 1, { action: 'change', outcome: auth.error });
-        return jsonResponse({ error: auth.error, message: auth.message }, auth.statusCode);
+      const currentPassword = String(body.currentPassword || '');
+      const newPassword = String(body.newPassword || '');
+      const confirmNewPassword = String(body.confirmNewPassword || '');
+
+      const rows = (await sql`
+        SELECT password_hash FROM teachers WHERE id = ${teacher.id} LIMIT 1
+      `) as Record<string, unknown>[];
+
+      if (rows.length === 0 || !verifyPassword(currentPassword, String(rows[0].password_hash))) {
+        metric('teacher.auth_action', 1, { action: 'change_password', outcome: 'invalid_password' });
+        return jsonResponse(
+          { error: 'INVALID_PASSWORD', message: 'Kata sandi lama salah.' },
+          401
+        );
       }
 
-      const newPin = String(body.newPin || '').trim();
-      const confirmNewPin = String(body.confirmNewPin || '').trim();
-
-      if (newPin.length < 6 || newPin.length > 24) {
+      if (newPassword.length < 6 || newPassword.length > 64) {
         return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'PIN Baru harus 6–24 karakter.' },
+          { error: 'VALIDATION_ERROR', message: 'Kata sandi baru harus 6–64 karakter.' },
           400
         );
       }
-      if (newPin !== confirmNewPin) {
+      if (newPassword !== confirmNewPassword) {
         return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'Konfirmasi PIN Baru tidak cocok.' },
+          { error: 'VALIDATION_ERROR', message: 'Konfirmasi kata sandi baru tidak cocok.' },
           400
         );
       }
 
-      const nextHash = hashTeacherPin(newPin);
+      const nextHash = hashPassword(newPassword);
       await sql`
-        UPDATE teacher_settings
-        SET pin_hash = ${nextHash}, updated_at = NOW()
-        WHERE id = 1
+        UPDATE teachers
+        SET password_hash = ${nextHash}, updated_at = NOW()
+        WHERE id = ${teacher.id}
       `;
 
-      metric('teacher.auth_action', 1, { action: 'change', outcome: 'success' });
+      // Invalidate other sessions for safety while keeping current session active
+      await sql`
+        DELETE FROM teacher_sessions
+        WHERE teacher_id = ${teacher.id} AND token_hash <> ${teacher.tokenHash}
+      `;
+
+      metric('teacher.auth_action', 1, { action: 'change_password', outcome: 'success' });
       return jsonResponse({ ok: true });
     }
 
@@ -164,7 +259,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     console.error('[api/teacher-auth POST]', error);
     metric('teacher.auth_action', 1, { action, outcome: 'error' });
-    return jsonResponse({ error: 'INTERNAL_ERROR', message: 'Gagal memproses autentikasi Mode Guru.' }, 500);
+    return jsonResponse({ error: 'INTERNAL_ERROR', message: 'Gagal memproses autentikasi akun guru.' }, 500);
   } finally {
     metric('teacher_auth.duration_ms', performance.now() - startedAt, { method: 'POST', action });
   }
