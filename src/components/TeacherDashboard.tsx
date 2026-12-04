@@ -18,7 +18,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   KeyRound,
-  Mail,
+  User,
   School,
   UserPlus,
   LogIn,
@@ -86,13 +86,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
 
   // Login form state
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
   // Register form state
   const [regName, setRegName] = useState('');
   const [regSchool, setRegSchool] = useState('');
-  const [regEmail, setRegEmail] = useState('');
+  const [regUsername, setRegUsername] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
@@ -299,8 +299,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginEmail.trim() || !loginPassword) {
-      setErrorMsg('Email dan kata sandi wajib diisi.');
+    if (!loginUsername.trim() || !loginPassword) {
+      setErrorMsg('Username dan kata sandi wajib diisi.');
       return;
     }
 
@@ -313,14 +313,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'login',
-          email: loginEmail.trim(),
+          username: loginUsername.trim(),
           password: loginPassword,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         sound.playEncouragingWrong();
-        setErrorMsg(data.message || 'Email atau kata sandi salah.');
+        setErrorMsg(data.message || 'Username atau kata sandi salah.');
         return;
       }
 
@@ -338,12 +338,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUsername = regUsername.trim().toLowerCase();
     if (regName.trim().length < 2) {
       setErrorMsg('Nama guru minimal 2 karakter.');
       return;
     }
-    if (!regEmail.trim() || !regEmail.includes('@')) {
-      setErrorMsg('Masukkan alamat email yang valid.');
+    if (!/^[a-z0-9._-]{3,32}$/.test(cleanUsername)) {
+      setErrorMsg('Username harus 3–32 karakter (huruf, angka, titik, strip, atau underscore, tanpa spasi).');
       return;
     }
     if (regPassword.length < 6) {
@@ -366,7 +367,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           action: 'register',
           name: regName.trim(),
           schoolName: regSchool.trim(),
-          email: regEmail.trim(),
+          username: cleanUsername,
           password: regPassword,
           confirmPassword: regConfirmPassword,
         }),
@@ -710,18 +711,23 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <form onSubmit={handleLogin} className="space-y-3.5">
             <div>
               <label className="block font-fun text-xs font-black text-slate-700 mb-1">
-                Email Guru *
+                Username Guru *
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="email"
-                  value={loginEmail}
+                  type="text"
+                  value={loginUsername}
                   onChange={(e) => {
-                    setLoginEmail(e.target.value);
+                    setLoginUsername(e.target.value);
                     setErrorMsg(null);
                   }}
-                  placeholder="guru@sekolah.sch.id"
+                  maxLength={64}
+                  placeholder="Contoh: pakumar atau ibu.rina"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
                   autoFocus
                 />
@@ -742,6 +748,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     setErrorMsg(null);
                   }}
                   placeholder="Masukkan kata sandi"
+                  autoComplete="current-password"
                   className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#1CB0F6] focus:bg-white focus:outline-hidden font-bold text-sm"
                 />
               </div>
@@ -796,22 +803,29 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
             <div>
               <label className="block font-fun text-xs font-black text-slate-700 mb-1">
-                Email Guru *
+                Username Guru *
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="email"
-                  value={regEmail}
+                  type="text"
+                  value={regUsername}
                   onChange={(e) => {
-                    setRegEmail(e.target.value);
+                    setRegUsername(e.target.value);
                     setErrorMsg(null);
                   }}
-                  maxLength={120}
-                  placeholder="nama@sekolah.sch.id"
+                  maxLength={32}
+                  placeholder="Contoh: pakumar atau ibu.rina"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
                 />
               </div>
+              <p className="text-[11px] font-semibold text-slate-400 mt-1">
+                Dipakai untuk masuk (3–32 karakter, tanpa spasi).
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -828,6 +842,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   }}
                   maxLength={64}
                   placeholder="Minimal 6 karakter"
+                  autoComplete="new-password"
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
                 />
               </div>
@@ -844,6 +859,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                   }}
                   maxLength={64}
                   placeholder="Ketik ulang"
+                  autoComplete="new-password"
                   className="w-full min-h-[44px] px-3.5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-[#58CC02] focus:bg-white focus:outline-hidden font-bold text-sm"
                 />
               </div>
@@ -905,7 +921,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <p className="text-xs text-slate-500 font-semibold">
               <strong className="text-slate-700">{teacher.name}</strong>
               {' · '}
-              {teacher.schoolName ? teacher.schoolName : teacher.email}
+              {teacher.schoolName ? teacher.schoolName : `@${teacher.username}`}
             </p>
           </div>
         </div>
@@ -982,7 +998,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-fun text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
               <KeyRound className="w-4 h-4 text-amber-600" />
-              <span>Ganti Kata Sandi ({teacher.email})</span>
+              <span>Ganti Kata Sandi (@{teacher.username})</span>
             </h3>
             <button
               type="button"

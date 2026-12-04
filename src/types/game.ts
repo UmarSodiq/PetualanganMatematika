@@ -319,7 +319,7 @@ export interface QuizResult {
 
 export interface TeacherProfile {
   id: number;
-  email: string;
+  username: string;
   name: string;
   schoolName: string;
 }

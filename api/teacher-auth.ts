@@ -13,7 +13,7 @@ import {
   verifyPassword,
 } from './_lib/db.js';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_REGEX = /^[a-z0-9._-]{3,32}$/;
 
 export async function GET(request: Request): Promise<Response> {
   const startedAt = performance.now();
@@ -31,7 +31,7 @@ export async function GET(request: Request): Promise<Response> {
       authenticated: true,
       teacher: {
         id: teacher.id,
-        email: teacher.email,
+        username: teacher.username,
         name: teacher.name,
         schoolName: teacher.schoolName,
       },
@@ -61,7 +61,7 @@ export async function POST(request: Request): Promise<Response> {
     if (action === 'register') {
       const name = String(body.name || '').trim().slice(0, 60);
       const schoolName = String(body.schoolName || '').trim().slice(0, 80);
-      const email = String(body.email || '').trim().toLowerCase().slice(0, 120);
+      const username = String(body.username || '').trim().toLowerCase().slice(0, 32);
       const password = String(body.password || '');
       const confirmPassword = String(body.confirmPassword || '');
 
@@ -71,9 +71,12 @@ export async function POST(request: Request): Promise<Response> {
           400
         );
       }
-      if (!email || !EMAIL_REGEX.test(email)) {
+      if (!username || !USERNAME_REGEX.test(username)) {
         return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'Format alamat email tidak valid.' },
+          {
+            error: 'VALIDATION_ERROR',
+            message: 'Username harus 3–32 karakter (huruf, angka, titik, strip, atau underscore, tanpa spasi).',
+          },
           400
         );
       }
@@ -91,27 +94,27 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const existing = (await sql`
-        SELECT id FROM teachers WHERE email = ${email} LIMIT 1
+        SELECT id FROM teachers WHERE username = ${username} LIMIT 1
       `) as Record<string, unknown>[];
       if (existing.length > 0) {
-        metric('teacher.auth_action', 1, { action: 'register', outcome: 'email_taken' });
+        metric('teacher.auth_action', 1, { action: 'register', outcome: 'username_taken' });
         return jsonResponse(
-          { error: 'EMAIL_TAKEN', message: 'Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.' },
+          { error: 'USERNAME_TAKEN', message: 'Username ini sudah dipakai. Silakan masuk atau pilih username lain.' },
           409
         );
       }
 
       const passwordHash = hashPassword(password);
       const inserted = (await sql`
-        INSERT INTO teachers (email, name, school_name, password_hash)
-        VALUES (${email}, ${name}, ${schoolName}, ${passwordHash})
-        ON CONFLICT (email) DO NOTHING
-        RETURNING id, email, name, school_name
+        INSERT INTO teachers (username, name, school_name, password_hash)
+        VALUES (${username}, ${name}, ${schoolName}, ${passwordHash})
+        ON CONFLICT (username) DO NOTHING
+        RETURNING id, username, name, school_name
       `) as Record<string, unknown>[];
 
       if (inserted.length === 0) {
         return jsonResponse(
-          { error: 'EMAIL_TAKEN', message: 'Email ini sudah terdaftar. Silakan masuk.' },
+          { error: 'USERNAME_TAKEN', message: 'Username ini sudah dipakai. Silakan masuk.' },
           409
         );
       }
@@ -126,7 +129,7 @@ export async function POST(request: Request): Promise<Response> {
           ok: true,
           teacher: {
             id: teacherId,
-            email: String(row.email),
+            username: String(row.username),
             name: String(row.name),
             schoolName: String(row.school_name || ''),
           },
@@ -137,27 +140,27 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     if (action === 'login') {
-      const email = String(body.email || '').trim().toLowerCase().slice(0, 120);
+      const username = String(body.username || '').trim().toLowerCase().slice(0, 120);
       const password = String(body.password || '');
 
-      if (!email || !password) {
+      if (!username || !password) {
         return jsonResponse(
-          { error: 'VALIDATION_ERROR', message: 'Email dan kata sandi wajib diisi.' },
+          { error: 'VALIDATION_ERROR', message: 'Username dan kata sandi wajib diisi.' },
           400
         );
       }
 
       const rows = (await sql`
-        SELECT id, email, name, school_name, password_hash
+        SELECT id, username, name, school_name, password_hash
         FROM teachers
-        WHERE email = ${email}
+        WHERE username = ${username}
         LIMIT 1
       `) as Record<string, unknown>[];
 
       if (rows.length === 0 || !verifyPassword(password, String(rows[0].password_hash))) {
         metric('teacher.auth_action', 1, { action: 'login', outcome: 'invalid_credentials' });
         return jsonResponse(
-          { error: 'INVALID_CREDENTIALS', message: 'Email atau kata sandi salah.' },
+          { error: 'INVALID_CREDENTIALS', message: 'Username atau kata sandi salah.' },
           401
         );
       }
@@ -172,7 +175,7 @@ export async function POST(request: Request): Promise<Response> {
           ok: true,
           teacher: {
             id: teacherId,
-            email: String(row.email),
+            username: String(row.username),
             name: String(row.name),
             schoolName: String(row.school_name || ''),
           },

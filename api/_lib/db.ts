@@ -32,13 +32,47 @@ export async function ensureSchema() {
   await sql`
     CREATE TABLE IF NOT EXISTS teachers (
       id SERIAL PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
+      username TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       school_name TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE teachers
+    ADD COLUMN IF NOT EXISTS username TEXT
+  `;
+
+  const emailCol = (await sql`
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'teachers'
+      AND column_name = 'email'
+    LIMIT 1
+  `) as Record<string, unknown>[];
+
+  if (emailCol.length > 0) {
+    await sql`
+      UPDATE teachers
+      SET username = LOWER(TRIM(email))
+      WHERE (username IS NULL OR username = '')
+        AND email IS NOT NULL
+        AND TRIM(email) <> ''
+    `;
+
+    await sql`
+      ALTER TABLE teachers
+      ALTER COLUMN email DROP NOT NULL
+    `;
+  }
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_username
+    ON teachers (username)
   `;
 
   await sql`
@@ -226,7 +260,7 @@ export async function createTeacherSession(
 
 export interface AuthenticatedTeacher {
   id: number;
-  email: string;
+  username: string;
   name: string;
   schoolName: string;
   tokenHash: string;
@@ -241,7 +275,7 @@ export async function getAuthenticatedTeacher(
 
   const tokenHash = hashSessionToken(rawToken);
   const rows = (await sql`
-    SELECT t.id, t.email, t.name, t.school_name
+    SELECT t.id, t.username, t.name, t.school_name
     FROM teacher_sessions s
     JOIN teachers t ON t.id = s.teacher_id
     WHERE s.token_hash = ${tokenHash} AND s.expires_at > NOW()
@@ -253,7 +287,7 @@ export async function getAuthenticatedTeacher(
   const row = rows[0];
   return {
     id: Number(row.id),
-    email: String(row.email),
+    username: String(row.username || ''),
     name: String(row.name),
     schoolName: String(row.school_name || ''),
     tokenHash,
